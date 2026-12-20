@@ -35,16 +35,23 @@
     else { swap(); hooks[next.id]?.enter?.(); }
   }
 
+  function next() {
+    const h = hooks[slides[cur].id];
+    if (h?.space && h.space()) return;
+    const nb = slides[cur].querySelector(".bx:not(.in)");
+    if (nb) { nb.classList.add("in"); return; }
+    go(cur + 1);
+  }
+  // 마우스 오른쪽 클릭 = 다음
+  addEventListener("contextmenu", e => { e.preventDefault(); next(); });
+
   addEventListener("keydown", e => {
     if (e.target.tagName === "INPUT") return;
     const h = hooks[slides[cur].id];
     if ([" ", "Enter", "ArrowRight", "ArrowUp", "PageDown"].includes(e.key)) {
       e.preventDefault();
       if (e.repeat) return;
-      if (h?.space && h.space()) return;
-      const nb = slides[cur].querySelector(".bx:not(.in)");
-      if (nb) { nb.classList.add("in"); return; }
-      go(cur + 1);
+      next();
     } else if (["ArrowLeft", "ArrowDown", "PageUp", "Backspace"].includes(e.key)) {
       e.preventDefault();
       if (h?.back && h.back()) return;
