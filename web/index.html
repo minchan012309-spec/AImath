@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>에임 판독기</title>
+<meta name="claude:search" content="마우스 궤적만 보고 사람과 에임봇을 구별하는 판독기. 표적을 클릭해 내 움직임을 기록하거나, 퍼셉트론이 한 번 움직일 때마다 봇 확률을 계산하는 걸 보거나, 봇이 직접 표적을 맞히는 시연을 볼 수 있다. 에임 트레이너 같은 연습장 화면과 오른쪽 판독 패널로 이루어져 있다.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <b class="mark">에임 판독기</b>
+  <nav id="tabs">
+    <button data-mode="record" class="on">기록</button>
+    <button data-mode="judge">판독</button>
+    <button data-mode="infer">추론 과정</button>
+    <button data-mode="bot">봇 시연</button>
+  </nav>
+  <span id="modelNote" class="muted"></span>
+</header>
+
+<main>
+  <section id="arena">
+    <canvas id="cv"></canvas>
+    <p id="hint"></p>
+  </section>
+
+  <section id="infer" class="hidden">
+    <div class="ihead">
+      <h2>퍼셉트론 추론 과정</h2>
+      <div class="pager">
+        <button id="prev" aria-label="이전 움직임">‹</button>
+        <span id="which" class="muted"></span>
+        <button id="next" aria-label="다음 움직임">›</button>
+      </div>
+      <button id="stepBtn" class="primary">단계별로 보기</button>
+    </div>
+    <div id="empty" class="hidden">
+      <p>아직 판정한 움직임이 없어요. 판독 탭에서 표적을 몇 개 맞히거나, 봇 움직임을 하나 만들어 보세요.</p>
+      <button id="mkBot">봇 움직임 하나 만들기</button>
+    </div>
+    <div id="stages">
+      <article data-st="1">
+        <h3><b>1</b><span>입력 — 마우스 궤적</span></h3>
+        <canvas id="ipath"></canvas>
+        <canvas id="ispeed"></canvas>
+        <p class="note" id="ipathNote"></p>
+      </article>
+      <article data-st="2">
+        <h3><b>2</b><span>특징 x를 뽑고 표준화</span></h3>
+        <table id="itable"></table>
+        <p class="note">z = (x − μ) ÷ σ. μ, σ는 학습 데이터의 평균과 표준편차라서, 단위가 다른 특징도 같은 눈금으로 비교된다.</p>
+      </article>
+      <article data-st="3">
+        <h3><b>3</b><span>가중합 s = Σ w<sub>i</sub>z<sub>i</sub> + b</span></h3>
+        <svg id="ineuron" viewBox="0 0 340 300"></svg>
+        <ul id="isum"></ul>
+      </article>
+      <article data-st="4">
+        <h3><b>4</b><span>계단 함수로 출력</span></h3>
+        <svg id="istep" viewBox="0 0 320 200"></svg>
+        <div id="iout"></div>
+        <p class="note" id="iprob"></p>
+      </article>
+    </div>
+  </section>
+
+  <aside>
+    <div data-show="record">
+      <h2>내 움직임 기록</h2>
+      <p class="muted">가운데 점을 누르면 시작. 빨간 표적 40개를 평소 게임하듯 맞히면 끝.</p>
+      <div class="row">
+        <label>참가자<input id="pid" placeholder="P01" maxlength="12" autocomplete="off"></label>
+        <label>장치
+          <select id="dev"><option value="mouse">마우스</option><option value="pad">트랙패드</option></select>
+        </label>
+      </div>
+      <div class="count"><span id="nDone">0</span><small>/ 40</small></div>
+      <dl class="stats">
+        <dt>명중률</dt><dd id="acc">–</dd>
+        <dt>평균 이동 시간</dt><dd id="mt">–</dd>
+        <dt>이벤트 빈도</dt><dd id="hz">–</dd>
+      </dl>
+      <div id="saveBox" class="hidden">
+        <button id="save" class="primary">CSV 저장</button>
+        <button id="copy">복사</button>
+        <button id="again">다시 하기</button>
+        <p id="saveMsg" class="muted"></p>
+      </div>
+      <div class="saved">
+        <div class="saved-head"><span>이 브라우저에 저장된 세션</span><button id="saveAll" class="link">전체 저장</button></div>
+        <ul id="savedList"></ul>
+      </div>
+    </div>
+
+    <div data-show="bot" class="hidden">
+      <h2>봇 시연</h2>
+      <p class="muted">봇이 같은 표적을 맞힌다. 판독기는 봇인지 모르는 상태에서 궤적만 본다.</p>
+      <div class="seg" id="kind">
+        <button data-k="line">직선 등속</button>
+        <button data-k="minjerk">최소 저크</button>
+        <button data-k="curve">곡선</button>
+        <button data-k="mimic" class="on">사람 흉내</button>
+      </div>
+      <label class="slider">손떨림 흉내 <output id="noiseOut">1.0</output>
+        <input id="noise" type="range" min="0" max="8" step="0.5" value="1">
+      </label>
+      <button id="botGo" class="primary">시작</button>
+    </div>
+
+    <div data-show="judge bot" class="hidden">
+      <div class="readout">
+        <span class="muted" id="readLabel">최근 10번 평균 봇 확률</span>
+        <div class="big"><span id="prob">–</span><small>%</small></div>
+        <div class="meter"><i id="meterMark"></i></div>
+        <div class="ends"><span>사람</span><span>봇</span></div>
+      </div>
+      <h3>방금 한 번의 판정 <span id="lastS" class="muted"></span></h3>
+      <p class="formula">s = Σ w<sub>i</sub>x<sub>i</sub> + b &nbsp;→&nbsp; s ≥ 0 이면 봇</p>
+      <ul id="parts"></ul>
+      <h3>지금까지</h3>
+      <div id="history"></div>
+      <button id="toInfer" class="link">방금 판정 뜯어보기</button>
+      <button id="reset" class="link">처음부터</button>
+    </div>
+  </aside>
+</main>
+
+<script src="model.js"></script>
+<script src="judge.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,30 +1,45 @@
-# 마우스 움직임으로 사람 vs 에임봇 구별하기
+# 에임 판독기
 
-인공지능수학 + 데이터과학 연계 조별 프로젝트. 마우스 궤적의 통계적 패턴(속도·가속도·저크·곡률)만으로 사람과 자동 조준 프로그램을 구별할 수 있는지 탐구한다.
+마우스 궤적만 보고 사람인지 에임봇인지 퍼셉트론으로 판정한다.
+인공지능수학 · 데이터과학 연계 프로젝트.
 
-## 흐름
-1. 가설 → 2. 데이터 수집 → 3. 특징 추출 → 4. 퍼셉트론 분류 → 5. 정밀도·재현율 검증 → 6. 한계 분석
+## 웹 (`web/`)
 
-## 폴더
-- `tracker/index.html` — 사람 데이터 수집 미니게임 (브라우저로 열고 40개 표적 클릭, CSV 저장)
-- `bots/bot_sim.py` — 봇 궤적 시뮬레이터 (linear / minjerk / bezier / human)
-- `data/` — CSV (사람 데이터는 `data/human/` 에 추가)
+`web/index.html`을 크롬으로 연다. 설치할 것 없음.
 
-- `features.py` — 궤적 → 특징(최고속도비·속도 피크 시점·경로 휘어짐·진행방향 떨림·샘플 간격 불규칙도·이동시간)
-- `perceptron.py` — 퍼셉트론 학습 + 정밀도/재현율 + 봇 종류별 재현율
-- `build_lab.py`, `lab/template.html` → `web/perceptron_lab.html` — 퍼셉트론이 선을 긋는 과정을 한 점씩 보는 실험실
+| 탭 | 하는 일 |
+|---|---|
+| 기록 | 표적 40개를 맞히며 내 마우스 궤적을 CSV로 저장 |
+| 판독 | 움직일 때마다 퍼셉트론이 봇 확률을 계산 |
+| 추론 과정 | 한 번의 움직임을 궤적 → 특징 x → 표준화 z → 가중합 s → 계단 함수 순서로 뜯어 봄 |
+| 봇 시연 | 봇 4종이 같은 표적을 맞히고, 판독기가 궤적만 보고 판정 |
 
-## 실행
-```
-python3 bots/bot_sim.py --sessions 25 --dt 8 --jitter 1.5 --out data/bot_sessions.csv
-```
-`--dt`, `--jitter` 는 사람 데이터의 실제 샘플 간격에 맞춰 조정할 것.
+## 분석 (`analysis/`)
 
 ```
-python3 features.py data/demo_sessions.csv data/human/*.csv --out data/features.csv
-python3 perceptron.py data/features.csv
-python3 build_lab.py            # web/perceptron_lab.html 재생성 (브라우저로 열기)
+pip install numpy matplotlib
+python3 analysis/run.py        # data/human/*.csv → results/, web/model.js
+python3 analysis/figures.py    # results/fig/*.png
 ```
 
-## 주의
-`data/demo_sessions.csv` 의 `demo_human` 은 **합성 예시**이며 실제 사람이 아니다. 실제 사람 CSV를 `data/human/` 에 넣고 위 명령을 다시 돌려야 진짜 결과가 나온다.
+- `traj.py` 궤적 → 특징 6개 (경로 효율, 최고속도 시점, 보정 횟수, 방향 떨림, log 저크, 샘플 간격 불규칙도)
+- `bots.py` 봇 4종 (직선 등속, 최소 저크, 곡선, 사람 흉내). 사람이 실제로 맞힌 표적 순서를 그대로 다시 맞히고, 이동 시간은 사람 기록으로 구한 피츠 법칙을 따른다.
+- `model.py` 퍼셉트론. 가중치는 경사하강법으로 찾고 판정은 s ≥ 0.
+- `run.py` 실험
+  1. 봇이 자기 시계(8 ms 간격)로 움직일 때 — 판독기가 무엇에 기대는지
+  2. 봇 샘플 간격을 사람 기록에서 그대로 가져왔을 때 — 움직임 특징만으로 겨루기
+  3. 임계값을 바꿀 때 정밀도 · 재현율
+  4. 움직임 한 번이 아니라 한 판(40번) 단위로 판정
+  5. 사람 흉내 봇의 손떨림을 키울 때 탐지율, 다시 학습했을 때
+
+검증은 사람 세션 하나씩 빼고 학습하는 방식. 그 세션의 표적으로 만든 봇도 같이 빠지므로 같은 판이 학습과 시험에 동시에 들어가지 않는다.
+
+## 데이터
+
+`data/human/`에 기록 탭에서 저장한 CSV를 넣는다.
+
+```
+session,player,kind,trial,t,x,y,event,tx,ty,tr
+```
+
+`t`는 ms, 좌표는 1000×600 기준. `event`는 spawn(표적 등장) / move / click.
