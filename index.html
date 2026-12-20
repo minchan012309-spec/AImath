@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>마우스 궤적만 보고 에임핵을 잡을 수 있을까</title>
-<meta name="claude:search" content="퍼셉트론으로 만든 안티치트를 발표하는 슬라이드. 발표 중에 마우스 궤적을 직접 기록하고, 봇 데이터를 만들고, 경사하강법 학습과 추론 과정을 한 단계씩 보여준 뒤, FPS 장면에서 사람은 통과시키고 봇은 계정 정지시킨다. 흰 바탕에 파랑, 빨강, 노랑 강조를 쓴 16:9 발표 화면.">
+<title>에임핵 탐지 AI 모델 개발</title>
+<meta name="claude:search" content="마우스 무빙 데이터로 사람과 에임봇을 구분하는 퍼셉트론 프로젝트 발표 슬라이드. 배경 조사, 탐구 설계, 교과 개념, 실제 코드 설명, 실시간 데이터 수집과 학습, 단계별 추론, FPS 장면에서의 안티치트 판정 시연으로 이어진다. 흰 바탕에 파랑, 빨강, 노랑 강조의 16:9 발표 화면.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="deck/lib/katex/katex.min.css">
 <link rel="stylesheet" href="deck/deck.css">
@@ -15,73 +15,103 @@
 <section class="slide" id="s-title">
   <canvas class="bgtrail"></canvas>
   <div class="titleblock">
-    <p class="kicker">인공지능수학 × 데이터과학</p>
-    <h1 class="vt">마우스 궤적 기반<br>에임핵 탐지</h1>
-    <p class="lede">퍼셉트론 안티치트 AIM GUARD</p>
+    <p class="kicker">인공지능수학 · 데이터과학 융합 프로젝트</p>
+    <h1 class="vt">에임핵 탐지 AI 모델 개발</h1>
+    <p class="lede">마우스 무빙 데이터 기반 사람과 봇의 분류</p>
   </div>
-  <p class="foot">→ / Space 다음 · F 전체화면</p>
+  <p class="foot">→ ↑ Enter Space 다음 · ← 이전 · F 전체화면</p>
 </section>
 
-<section class="slide" id="s-problem">
-  <p class="kicker">문제</p>
-  <h2 class="vt">기존 안티치트의 한계</h2>
-  <div class="two">
-    <div class="card">
-      <h3>지금의 안티치트</h3>
-      <p class="big">PC의 프로그램·메모리 검사</p>
-      <p>알려진 핵만 탐지. 새로운 핵은 분석이 끝날 때까지 통과.</p>
-    </div>
-    <div class="card accent">
-      <h3>우리 방법</h3>
-      <p class="big">마우스 궤적의 <mark>모양</mark> 분석</p>
-      <p>핵 종류와 관계없이 커서 이동 기록은 남음. 프로그램 검사 불필요.</p>
-    </div>
-  </div>
-  <p class="q">탐구 질문 · 궤적 특징 5개와 퍼셉트론으로 사람과 봇을 구분할 수 있는가</p>
+<section class="slide" id="s-toc">
+  <p class="kicker">목차</p>
+  <h2 class="vt">발표 순서</h2>
+  <ol class="toc">
+    <li><b>배경 조사</b><span>에임핵 유형, 안티치트 탐지 방식, 사람과 봇의 무빙 차이</span></li>
+    <li><b>탐구 설계</b><span>탐구 질문과 가설, 시뮬레이션 봇 3종, 변수 설정</span></li>
+    <li><b>교과 개념</b><span>퍼셉트론, 손실 함수와 경사하강법, 정밀도·재현율</span></li>
+    <li><b>구현과 실험</b><span>데이터 수집부터 학습까지 실시간 진행, 실제 코드 설명</span></li>
+    <li><b>판정 시연</b><span>추론 과정, 억울한 차단 방지 기준, FPS 장면 시연</span></li>
+  </ol>
 </section>
 
-<section class="slide" id="s-hypo">
-  <p class="kicker">가설</p>
-  <h2 class="vt">사람과 봇의 궤적 차이</h2>
-  <div class="two hypo">
-    <figure><figcaption class="b">사람 <small id="hypoSrc"></small></figcaption><canvas id="hypoH"></canvas><canvas id="hypoHs" class="spd"></canvas></figure>
-    <figure><figcaption class="r">봇 <small>최소 저크</small></figcaption><canvas id="hypoB"></canvas><canvas id="hypoBs" class="spd"></canvas></figure>
-  </div>
-  <p class="note">아래 그래프는 이동 중 속도. 사람: 떨림과 재조준으로 봉우리 여러 개 · 봇: 매끄러운 종 모양 하나.</p>
-</section>
-
-
-<section class="slide" id="s-data">
-  <p class="kicker">데이터 수집 · 실시간</p>
-  <h2 class="vt">실시간 궤적 수집</h2>
-  <div class="datawrap">
-    <canvas id="rec"></canvas>
-    <aside class="side">
-      <div class="num"><span id="nH">0</span><small>사람 움직임</small></div>
-      <div class="num r"><span id="nB">0</span><small>봇 움직임</small></div>
-      <dl>
-        <dt>이벤트 빈도</dt><dd id="hz">–</dd>
-      </dl>
-      <button id="mkBots" class="primary">봇 데이터 만들기</button>
-      <div class="row">
-        <button id="again">한 판 더</button>
-        <button id="loadSaved">기록 탭 불러오기</button>
-        <label class="filebtn">CSV<input id="csvIn" type="file" accept=".csv" multiple></label>
-      </div>
-      <p class="note" id="dataNote">가운데 시작 → 표적 15개</p>
-    </aside>
+<section class="slide" id="s-question">
+  <p class="kicker">탐구 설계</p>
+  <h2 class="vt">탐구 질문과 가설</h2>
+  <div class="qa">
+    <div class="qbox"><span>탐구 질문</span><p>마우스 움직임으로 사람과 에임핵을 구분할 수 있는가?<br>억울한 차단을 막으려면 어떤 기준이 필요한가?</p></div>
+    <div class="qbox h"><span>가설</span><p>에임핵은 사람보다 움직임이 <mark>직선에 가깝고</mark>, 속도와 보정 패턴이 <mark>일정</mark>할 것이다.</p></div>
   </div>
 </section>
 
-<section class="slide" id="s-feat">
-  <p class="kicker">특징 추출</p>
-  <h2 class="vt">궤적의 다섯 가지 특징</h2>
-  <div class="feats" id="feats"></div>
-  <p class="note">파랑: 방금 기록한 사람 · 빨강: 같은 표적을 맞힌 봇. 두 분포가 덜 겹칠수록 구분에 유리.</p>
+<section class="slide" id="s-aimbot">
+  <p class="kicker">배경 조사 ①</p>
+  <h2 class="vt">에임핵의 네 가지 유형</h2>
+  <div class="four">
+    <div class="card t"><svg viewBox="0 0 120 70"><rect x="8" y="10" width="40" height="50" rx="4" fill="none" stroke="#15171a" stroke-width="3"/><path d="M16 22h24M16 32h24M16 42h14" stroke="#1e6bff" stroke-width="3"/><path d="M56 35h22" stroke="#15171a" stroke-width="3"/><circle cx="96" cy="35" r="14" fill="none" stroke="#ff3b4e" stroke-width="3"/><circle cx="96" cy="35" r="3" fill="#ff3b4e"/></svg><h3>메모리 기반</h3><p>게임 메모리에서 적의 3D 좌표를 읽어 조준점을 강제 고정</p><em>메모리 변조 흔적 → 클라이언트 스캔에 잘 걸림</em></div>
+    <div class="card t"><svg viewBox="0 0 120 70"><rect x="8" y="12" width="56" height="40" rx="4" fill="none" stroke="#15171a" stroke-width="3"/><rect x="26" y="22" width="16" height="20" fill="none" stroke="#ff3b4e" stroke-width="3" stroke-dasharray="4 3"/><path d="M72 32h18" stroke="#15171a" stroke-width="3"/><path d="M98 22l12 10-12 10" fill="none" stroke="#1e6bff" stroke-width="3"/></svg><h3>이미지·AI 기반</h3><p>화면 픽셀이나 객체 탐지로 적을 찾아 마우스 입력을 보냄</p><em>메모리를 안 건드림 → 행동 분석이 필요</em></div>
+    <div class="card t"><svg viewBox="0 0 120 70"><circle cx="24" cy="35" r="12" fill="none" stroke="#15171a" stroke-width="3"/><path d="M36 35h20" stroke="#9aa0a8" stroke-width="3" stroke-dasharray="4 3"/><path d="M40 35 C70 35 80 15 104 15" fill="none" stroke="#ff3b4e" stroke-width="3"/><circle cx="104" cy="15" r="5" fill="#ff3b4e"/></svg><h3>사일런트 에임</h3><p>화면 조준점은 그대로, 서버로 가는 발사 각도 패킷만 조작</p><em>서버 로그·탄도 검증에서 포착</em></div>
+    <div class="card t accent"><svg viewBox="0 0 120 70"><path d="M10 55 C40 52 60 20 108 16" fill="none" stroke="#1e6bff" stroke-width="3"/><circle cx="108" cy="16" r="5" fill="#ff3b4e"/><circle cx="10" cy="55" r="4" fill="#15171a"/></svg><h3>부드러운 에임</h3><p>보간 곡선과 속도 조절로 사람 움직임처럼 위장</p><em><mark>육안 구별이 어려움</mark> → 이 프로젝트의 목표</em></div>
+  </div>
+</section>
+
+<section class="slide" id="s-anticheat">
+  <p class="kicker">배경 조사 ②</p>
+  <h2 class="vt">안티치트 탐지 방식</h2>
+  <div class="flow">
+    <div class="fbox"><b>클라이언트 스캔</b><span>PC의 프로세스·메모리 변조 검사<br>커널 권한에서 동작 (라이엇 뱅가드)</span></div>
+    <i></i>
+    <div class="fbox"><b>서버 통계 분석</b><span>명중률·헤드샷 비율·반응 속도의 이상치 적발</span></div>
+    <i></i>
+    <div class="fbox"><b>유저 리포트</b><span>신고자 신뢰도를 반영한 심사 우선순위</span></div>
+    <i></i>
+    <div class="fbox on"><b>AI 행동 분석</b><span>시점 이동 궤적을 머신러닝으로 분류 (밸브 VACNet)</span></div>
+  </div>
+  <p class="q">우리 프로젝트 = 마지막 단계의 축소판 · 마우스 궤적만으로 사람과 봇 분류</p>
+  <p class="refs">참고: Riot Games, Vanguard 보안 설명문 · HBS Digital Initiative, Valve의 딥러닝 안티치트 사례 · IT조선, 게임사 AI 핵 대응 기사</p>
+</section>
+
+<section class="slide" id="s-moving">
+  <p class="kicker">배경 조사 ③</p>
+  <h2 class="vt">사람과 봇의 무빙 차이</h2>
+  <div class="mv">
+    <figure><canvas id="mv1"></canvas><figcaption><b>방향 떨림</b>사람: 손목·손가락 미세 진동 · 봇: 지나치게 매끄러움</figcaption></figure>
+    <figure><canvas id="mv2"></canvas><figcaption><b>보정 횟수</b>사람: 지나치거나 못 미쳐서 다시 조준 · 봇: 한 번에 정지</figcaption></figure>
+    <figure><canvas id="mv3"></canvas><figcaption><b>속도 변화</b>사람: 가속 후 감속 · 봇: 등속이거나 급격한 변화</figcaption></figure>
+    <figure><canvas id="mv4"></canvas><figcaption><b>경로 효율</b>사람: 손목 회전 때문에 완만한 호 · 봇: 직선 (1에 근접)</figcaption></figure>
+  </div>
+  <p class="note" id="mvNote"></p>
+</section>
+
+<section class="slide" id="s-bots">
+  <p class="kicker">탐구 설계</p>
+  <h2 class="vt">시뮬레이션 봇 3종과 사람</h2>
+  <div class="botgrid">
+    <table class="ctab">
+      <thead><tr><th></th><th>생성 방식</th><th>경로 효율</th><th>최고속도 시점</th><th>보정 횟수</th><th>방향 떨림</th><th>속도 변화</th></tr></thead>
+      <tbody>
+        <tr><td>직선 스냅 봇</td><td>최단 거리 직선, 등속</td><td>매우 높음</td><td>매우 이름</td><td>거의 없음</td><td>거의 없음</td><td>급격한 단발성</td></tr>
+        <tr><td>부드러운 감쇠 봇</td><td>목표에 가까울수록 감속</td><td>높음</td><td>이른 편</td><td>적음</td><td>낮음</td><td>매끄럽게 감소</td></tr>
+        <tr><td>흔들기 추가 봇</td><td>곡선 + 무작위 흔들림</td><td>중간~높음</td><td>설정에 따라 다름</td><td>낮음~중간</td><td>사람과 비슷</td><td>고주파 요동</td></tr>
+        <tr class="hu"><td>사람</td><td>손목·손가락 조준</td><td>낮음~중간</td><td>중간 부근</td><td>여러 번</td><td>자연스러운 미세 떨림</td><td>가속 후 감속</td></tr>
+      </tbody>
+    </table>
+    <div class="botanim"><figure><canvas id="ba0"></canvas><figcaption>직선 스냅 봇</figcaption></figure><figure><canvas id="ba1"></canvas><figcaption>부드러운 감쇠 봇</figcaption></figure><figure><canvas id="ba2"></canvas><figcaption>흔들기 추가 봇</figcaption></figure><figure><canvas id="ba3"></canvas><figcaption id="ba3c">사람</figcaption></figure></div>
+  </div>
+  <p class="note">공정한 비교: 봇도 사람이 맞힌 표적을 같은 순서로 맞히고, 이동 시간과 기록 간격을 사람 기록에 맞춤</p>
+</section>
+
+<section class="slide" id="s-design">
+  <p class="kicker">탐구 설계</p>
+  <h2 class="vt">실험 설계와 변수</h2>
+  <div class="three vars">
+    <div class="card"><h3>독립변수</h3><ul><li>움직임의 주체: 사람, 봇 3종</li><li>판별에 쓰는 특징 5개: 경로 효율, 최고속도 시점, 보정 횟수, 방향 떨림, 속도 변화</li></ul></div>
+    <div class="card"><h3>종속변수</h3><ul><li>모델의 판정 결과</li><li>정밀도, 재현율</li><li>정상 플레이어를 잘못 차단하는 오탐률</li></ul></div>
+    <div class="card"><h3>통제변수</h3><ul><li>화면 크기(1000×600 좌표로 통일), 마우스 감도</li><li>기록 주기 (10 ms로 다시 찍기)</li><li>표적 크기·거리, 조준 구간을 자르는 기준</li></ul></div>
+  </div>
 </section>
 
 <section class="slide" id="s-perc">
-  <p class="kicker">이론</p>
+  <p class="kicker">교과 개념 · 인공지능수학</p>
   <h2 class="vt">퍼셉트론</h2>
   <div class="two th">
     <div class="card">
@@ -100,7 +130,7 @@
 </section>
 
 <section class="slide" id="s-learn">
-  <p class="kicker">이론</p>
+  <p class="kicker">교과 개념 · 인공지능수학</p>
   <h2 class="vt">표준화 · 오차 제곱 · 경사하강법</h2>
   <div class="three th">
     <div class="card">
@@ -126,29 +156,8 @@
   </div>
 </section>
 
-<section class="slide" id="s-train">
-  <p class="kicker">학습 · 실시간</p>
-  <h2 class="vt">경사하강법 가중치 학습</h2>
-  <div class="trainwrap">
-    <div class="scatterbox">
-      <canvas id="scatter"></canvas>
-      <p class="note" id="scatterNote"></p>
-    </div>
-    <div class="trainside">
-      <div class="formula">
-        <div>s = w₁z₁ + w₂z₂ + w₃z₃ + w₄z₄ + w₅z₅ + b</div>
-        <div class="muted">wᵢ ← wᵢ − k · L′(wᵢ) &nbsp;&nbsp; (k = 0.1)</div>
-      </div>
-      <ul id="wbars"></ul>
-      <div class="lossbox"><canvas id="loss"></canvas><span id="epoch">반복 0</span></div>
-      <div id="cm" class="cm hidden"></div>
-      <button id="trainBtn" class="primary">학습 시작</button>
-    </div>
-  </div>
-</section>
-
 <section class="slide" id="s-metric">
-  <p class="kicker">이론</p>
+  <p class="kicker">교과 개념 · 평가 지표</p>
   <h2 class="vt">혼동행렬과 정밀도·재현율</h2>
   <div class="two th">
     <div class="card">
@@ -166,6 +175,119 @@
       <p>정밀도: 봇이라고 판정한 것 중 실제 봇의 비율<br>재현율: 실제 봇 중 잡아낸 비율</p>
       <p class="small">안티치트에서 FP는 정상 플레이어 계정 정지 → <mark>정밀도 우선</mark>. 그래서 AIM GUARD는 움직임 한 번이 아닌 처치 여러 번의 평균 점수로 판정</p>
       <p class="acc" id="metricLive"></p>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="s-process">
+  <p class="kicker">교과 개념 · 데이터과학</p>
+  <h2 class="vt">데이터 과학 프로세스</h2>
+  <div class="proc">
+    <div><b>1</b><h3>수집</h3><p>발표 중 마우스 궤적 기록 + 같은 표적으로 봇 3종 생성</p></div>
+    <div><b>2</b><h3>전처리</h3><p>10 ms 간격 보간, 이동 평균 → 특징 5개 추출</p></div>
+    <div><b>3</b><h3>표준화</h3><p>z = (x − 평균) ÷ 표준편차로 단위 통일</p></div>
+    <div><b>4</b><h3>시각화</h3><p>사람·봇 특징 분포 히스토그램, 산점도</p></div>
+    <div><b>5</b><h3>평가</h3><p>판 단위로 나눈 평가 데이터에서 정밀도·재현율·오탐률</p></div>
+  </div>
+  <p class="q">지금부터 이 다섯 단계를 이 화면에서 그대로 진행</p>
+</section>
+
+<section class="slide" id="s-data">
+  <p class="kicker">데이터 과학 ① 수집 · 실시간</p>
+  <h2 class="vt">실시간 궤적 수집</h2>
+  <div class="datawrap">
+    <canvas id="rec"></canvas>
+    <aside class="side">
+      <div class="num"><span id="nH">0</span><small>사람 움직임</small></div>
+      <div class="num r"><span id="nB">0</span><small>봇 움직임</small></div>
+      <dl>
+        <dt>이벤트 빈도</dt><dd id="hz">–</dd>
+      </dl>
+      <button id="mkBots" class="primary">봇 데이터 만들기</button>
+      <div class="row">
+        <button id="again">한 판 더</button>
+        <button id="loadSaved">기록 탭 불러오기</button>
+        <label class="filebtn">CSV<input id="csvIn" type="file" accept=".csv" multiple></label>
+      </div>
+      <p class="note" id="dataNote">가운데 시작 → 표적 15개</p>
+    </aside>
+  </div>
+</section>
+
+<section class="slide" id="s-code1">
+  <p class="kicker">데이터 과학 ② 전처리 · 코드</p>
+  <h2 class="vt">특징 추출 코드</h2>
+  <div class="codewrap">
+    <pre class="code" data-steps='[[1, 1, "마우스 기록 한 번 = (시간, x, y) 점들의 나열이 입력"], [2, 4, "기록 간격이 컴퓨터마다 달라서 10 ms마다 다시 찍고(보간), 잡음을 줄이려고 이웃 평균(이동 평균)을 낸다"], [6, 8, "이웃한 점 사이 거리 ÷ 10 ms = 속도. 속도 그래프가 다섯 특징의 재료"], [10, 10, "경로 효율: 1에 가까울수록 직선. 봇은 거의 1"], [11, 12, "최고속도 시점과 보정 횟수: 속도 그래프의 꼭대기 위치와 봉우리 개수"], [13, 14, "방향 떨림과 속도 변화: 손떨림과 덜컹거림을 숫자로"], [15, 15, "궤적 하나 → 숫자 5개. 이게 퍼셉트론의 입력 x₁ ~ x₅"]]'></pre>
+    <script type="text/plain" class="src">function features(pts) {                      // pts = [[시간, x, y], ...]
+  // 10 ms 간격으로 다시 찍고, 이웃한 3개 평균으로 매끄럽게
+  const g  = grid(t[0], t[t.length - 1], 10);
+  const gx = smooth(interp(g, t, x)), gy = smooth(interp(g, t, y));
+
+  // 속도 = 이동 거리 ÷ 시간
+  const vx = diff(gx).map(d => d / 10), vy = diff(gy).map(d => d / 10);
+  const v  = smooth(vx.map((a, i) => Math.hypot(a, vy[i])), 5);
+
+  const eff    = D / path;                          // 경로 효율: 직선 거리 ÷ 실제 경로
+  const peak   = (argmax(v) + 0.5) / v.length;      // 최고속도 시점: 0(시작) ~ 1(끝)
+  const subs   = peaksOf(v).length;                 // 보정 횟수: 속도 봉우리 수
+  const wobble = std(diff(angles)) * 180 / Math.PI; // 방향 떨림: 진행 방향 변화의 표준편차
+  const jerk   = Math.log10(sumSq(j) * T**5 / D**2); // 속도 변화: 가속도가 바뀐 정도
+  return { eff, peak, subs, wobble, jerk };
+}</script>
+    <aside class="codenote"><span class="cn"></span><p class="ct"></p><p class="small">web/judge.js의 features()를 요약. 실제 코드는 GitHub 저장소에 공개</p></aside>
+  </div>
+</section>
+
+<section class="slide" id="s-feat">
+  <p class="kicker">데이터 과학 ④ 시각화</p>
+  <h2 class="vt">사람과 봇의 특징 분포</h2>
+  <div class="feats" id="feats"></div>
+  <p class="note">파랑: 방금 기록한 사람 · 빨강: 같은 표적을 맞힌 봇. 두 분포가 덜 겹칠수록 구분에 유리.</p>
+</section>
+
+<section class="slide" id="s-code2">
+  <p class="kicker">데이터 과학 ③ 표준화 · 학습 코드</p>
+  <h2 class="vt">퍼셉트론 학습 코드</h2>
+  <div class="codewrap">
+    <pre class="code" data-steps='[[1, 2, "표준화 z = (x − 평균) ÷ 표준편차"], [4, 5, "가중치 5개와 편향을 0에서 시작, 학습률 k = 0.1로 300번 반복"], [8, 9, "퍼셉트론의 가중합 s = w₁z₁ + … + w₅z₅ + b"], [10, 10, "정답과의 오차. 손실 L은 오차 제곱의 평균"], [11, 12, "L을 각 가중치로 미분한 기울기 L′(w). wt는 사람·봇 개수 차이를 맞추는 비중"], [14, 15, "교과서 경사하강법 a ← a − kL′(a)를 6개 변수에 그대로 적용"]]'></pre>
+    <script type="text/plain" class="src">// 표준화: 단위가 다른 특징을 평균 0, 표준편차 1로
+const z = X.map(r => r.map((v, j) => (v - mu[j]) / sd[j]));
+
+let w = [0, 0, 0, 0, 0], b = 0, k = 0.1;          // 가중치, 편향, 학습률
+for (let ep = 0; ep < 300; ep++) {                // 300번 반복
+  let gw = [0, 0, 0, 0, 0], gb = 0;
+  for (let i = 0; i < n; i++) {
+    let s = b;
+    for (let j = 0; j < 5; j++) s += w[j] * z[i][j];   // 가중합 s
+    const err = s - y[i];                             // 오차 (정답 y: 봇 1, 사람 -1)
+    for (let j = 0; j < 5; j++) gw[j] += 2 * err * z[i][j] * wt[i];   // L'(w_j)
+    gb += 2 * err * wt[i];                                         // L'(b)
+  }
+  for (let j = 0; j < 5; j++) w[j] -= k * gw[j];  // w ← w − k·L'(w)
+  b -= k * gb;
+}</script>
+    <aside class="codenote"><span class="cn"></span><p class="ct"></p><p class="small">deck/core.js의 train() 핵심 부분</p></aside>
+  </div>
+</section>
+
+<section class="slide" id="s-train">
+  <p class="kicker">학습 · 실시간</p>
+  <h2 class="vt">경사하강법 가중치 학습</h2>
+  <div class="trainwrap">
+    <div class="scatterbox">
+      <canvas id="scatter"></canvas>
+      <p class="note" id="scatterNote"></p>
+    </div>
+    <div class="trainside">
+      <div class="formula">
+        <div>s = w₁z₁ + w₂z₂ + w₃z₃ + w₄z₄ + w₅z₅ + b</div>
+        <div class="muted">wᵢ ← wᵢ − k · L′(wᵢ) &nbsp;&nbsp; (k = 0.1)</div>
+      </div>
+      <ul id="wbars"></ul>
+      <div class="lossbox"><canvas id="loss"></canvas><span id="epoch">반복 0</span></div>
+      <div id="cm" class="cm hidden"></div>
+      <button id="trainBtn" class="primary">학습 시작</button>
     </div>
   </div>
 </section>
@@ -193,6 +315,27 @@
   </div>
 </section>
 
+<section class="slide" id="s-rule">
+  <p class="kicker">판정 시연</p>
+  <h2 class="vt">억울한 차단 방지 기준</h2>
+  <div class="codewrap">
+    <pre class="code" data-steps='[[1, 3, "정밀도 우선: 사람 99%가 통과하도록 임계값을 정해 고정 → 오탐률 1% 이하가 목표"], [5, 8, "한 번의 움직임이 아니라 처치 기록을 모아서, 양성·경계선 개수를 센다"], [9, 9, "처치 중 4번 이상 양성일 때만 차단"], [10, 10, "6번을 봤는데 애매하면 바로 차단하지 않고 추가 관찰"]]'></pre>
+    <script type="text/plain" class="src">// ① 임계값 고정: 학습한 사람 기록의 99%가 통과하는 점수 a
+const a = quantile(humanScores, 0.99);
+b -= a;                                   // s ≥ a  ⇔  (s − a) ≥ 0
+
+// ② ③ 처치 여러 번을 묶어 판정, 경계선은 보류
+function verdict(kills) {
+  const pos  = kills.filter(k => k.s >= 0).length;               // 양성
+  const hold = kills.filter(k => k.s >= -0.4 && k.s < 0).length; // 경계선
+  if (pos >= 4)          return "차단";
+  if (kills.length >= 6) return pos + hold >= 3 ? "보류(추가 관찰)" : "정상";
+  return "검사 중";
+}</script>
+    <aside class="codenote"><span class="cn"></span><p class="ct"></p><p class="small">① 고정밀 임계값 ② 다중 교전 누적 판정 ③ 경계선 보류 ④ 평가는 판 단위로 분리 (학습 슬라이드)</p></aside>
+  </div>
+</section>
+
 <section class="slide full" id="s-fps">
   <div class="fps" id="fps">
     <canvas></canvas>
@@ -204,7 +347,7 @@
     <div class="hp"><div><b>100</b><small>체력</small></div><div class="bars"><i class="hpb"></i><i class="shb"></i></div><div><b class="sh">50</b><small>방어</small></div></div>
     <div class="ammo"><b class="mag">25</b><span>/ 75</span><small>라이플</small></div>
     <div class="killbanner"><b>0</b><span>처치</span></div>
-    <div class="fpstitle"><p class="kicker">실전</p><h2 class="vt">AIM GUARD</h2></div>
+    <div class="fpstitle"><p class="kicker">판정 시연</p><h2 class="vt">AIM GUARD</h2></div>
     <div class="guard">
       <div class="gh"><b>AIM GUARD</b><span class="status">대기</span></div>
       <p class="gl">봇 점수 · 지금까지 평균</p>
@@ -214,10 +357,12 @@
     </div>
     <div class="fpsctl">
       <button id="fpsHuman" class="primary">내가 플레이</button>
-      <button id="fpsMimic">봇 · 사람 흉내</button>
-      <button id="fpsJerk">봇 · 최소 저크</button>
+      <button id="fpsLine">직선 스냅 봇</button>
+      <button id="fpsDecay">부드러운 감쇠 봇</button>
+      <button id="fpsMimic">흔들기 추가 봇</button>
     </div>
     <div class="pass"><b>AIM GUARD 검사 통과</b><span>정상 플레이어</span></div>
+    <div class="holdb"><b>추가 관찰 대상</b><span>경계선 기록이 많아 즉시 차단하지 않고 보류</span></div>
     <div class="ban">
       <div class="banbox">
         <p class="bh"><span>AIM GUARD</span><span>클릭하면 닫힘</span></p>
@@ -230,38 +375,22 @@
   </div>
 </section>
 
-<section class="slide" id="s-trap">
-  <p class="kicker">검증</p>
-  <h2 class="vt">샘플 간격이라는 꼼수 특징</h2>
-  <div class="two">
-    <div class="card"><h3>봇이 자기 시계(8 ms마다)로 움직일 때</h3><ul class="wb" id="wUnfair"></ul><p class="acc" id="aUnfair"></p></div>
-    <div class="card"><h3>봇의 샘플 간격을 사람 기록에서 가져왔을 때</h3><ul class="wb" id="wFair"></ul><p class="acc" id="aFair"></p></div>
-  </div>
-  <p class="q">봇이 자체 시계를 쓰면 <mark>샘플 간격 불규칙도</mark> 하나로 구분됨 → 봇의 샘플 간격을 사람 기록으로 맞추고 이 특징은 제외</p>
-</section>
-
-<section class="slide" id="s-race">
-  <p class="kicker">한계</p>
-  <h2 class="vt">손떨림 흉내 봇과의 군비경쟁</h2>
-  <div class="racewrap">
-    <canvas id="race"></canvas>
-    <aside class="side">
-      <p class="note">사람 흉내 봇의 손떨림 크기를 0~8px로 바꾸며 탐지율 측정.</p>
-      <ul class="legend"><li class="r">기존 판독기 탐지율</li><li class="k">해당 봇 포함 재학습 후 탐지율</li><li class="b">사람 오탐률</li></ul>
-      <button id="raceBtn" class="primary">실험 돌리기</button>
-      <dl id="raceOut"></dl>
-    </aside>
-  </div>
-</section>
-
 <section class="slide" id="s-end">
-  <p class="kicker">정리</p>
+  <p class="kicker">결론</p>
   <h2 class="vt">결론과 한계</h2>
   <ol class="points">
-    <li><b>특징 5개 퍼셉트론으로 사람·봇 구분</b><span id="endNums">오늘 기록한 데이터로 학습, 따로 떼어 둔 30%로 평가.</span></li>
-    <li><b>오탐 방지</b><span>움직임 한 번이 아닌 한 판 단위 평균으로 판정, 임계값은 정밀도 우선.</span></li>
-    <li><b>한계</b><span>손떨림까지 흉내 낸 봇은 탐지율 하락. 프로그램 검사·서버 통계와 함께 쓰는 보조 수단으로 적합.</span></li>
+    <li><b>가설 검증</b><span id="endNums">학습 후 결과가 여기에 표시됨</span></li>
+    <li><b>억울한 차단 방지</b><span>사람 99% 통과 임계값 고정, 처치 6번 중 4번 이상 양성일 때만 차단, 경계선은 보류</span></li>
+    <li><b>한계</b><span>사람 데이터 수가 적음 · 봇을 직접 만들어 실제 핵과 다를 수 있음 · 흔들림을 넣은 봇은 탐지가 어려움 → 프로그램 검사·서버 통계와 함께 쓰는 보조 수단</span></li>
   </ol>
+</section>
+
+<section class="slide" id="s-qna">
+  <canvas class="bgtrail"></canvas>
+  <div class="titleblock">
+    <h1 class="vt">감사합니다</h1>
+    <p class="lede">질의응답</p>
+  </div>
   <p class="foot">github.com/minchan012309-spec/AImath</p>
 </section>
 

@@ -30,6 +30,8 @@
     }
   }
 
+  const cls = sc => sc.s >= 0 ? "r" : sc.s >= -Deck.HOLD ? "y" : "b";
+
   class FPS {
     constructor(wrap, { score, onVerdict }) {
       this.wrap = wrap;
@@ -267,7 +269,7 @@
       this.corpses = [];
       this.foe = null;
       this.plan = null;
-      this.wrap.classList.remove("banned", "passed", "botplay");
+      this.wrap.classList.remove("banned", "passed", "held", "botplay");
     }
 
     now() { return performance.now() - this.t0; }
@@ -340,21 +342,14 @@
       this.spawn(t);
     }
 
-    verdict() {
-      const n = this.kills.length;
-      if (n < 4) return null;
-      const p = Deck.mean(this.kills.map(k => k.sc.p));
-      if (p >= 0.75) return "ban";
-      if (n >= NEED) return p >= 0.5 ? "ban" : "pass";
-      return null;
-    }
+    verdict() { return Deck.verdict(this.kills, NEED); }
 
     finish(v) {
       this.state = v;
       this.plan = null;
       this.hud();
       setTimeout(() => {
-        this.wrap.classList.add(v === "ban" ? "banned" : "passed");
+        this.wrap.classList.add({ ban: "banned", pass: "passed", hold: "held" }[v]);
         if (this.onVerdict) this.onVerdict(v, this.kills);
       }, v === "ban" ? 450 : 200);
     }
@@ -366,7 +361,7 @@
       el.className = "kf";
       el.innerHTML = `<b>${this.who === "bot" ? "PLAYER_02" : "나"}</b><svg viewBox="0 0 40 14" width="40" height="14"><path d="M2 5h24l4-3h8v6H26l-2 4h-4l1-4H2z" fill="currentColor"/></svg>` +
         (head ? '<svg viewBox="0 0 14 14" width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="7" r="1.6" fill="currentColor"/></svg>' : "") +
-        `<span>표적 ${this.kills.length}</span>` + (sc ? `<em class="${sc.p >= 0.5 ? "r" : "b"}">봇 ${Math.round(sc.p * 100)}</em>` : "");
+        `<span>표적 ${this.kills.length}</span>` + (sc ? `<em class="${cls(sc)}">${{ r: "양성", y: "경계", b: "정상" }[cls(sc)]}</em>` : "");
       f.prepend(el);
       while (f.children.length > 5) f.lastChild.remove();
       const kb = this.wrap.querySelector(".killbanner");
@@ -384,10 +379,11 @@
       q(".gauge i").style.width = (p * 100).toFixed(1) + "%";
       q(".gauge i").style.background = p >= 0.5 ? "#ff4655" : "#4fd1c5";
       q(".gp").textContent = n ? Math.round(p * 100) + "%" : "–";
-      q(".shots").innerHTML = this.kills.map(k => `<i class="${k.sc.p >= 0.5 ? "r" : "b"}"></i>`).join("") + "<i></i>".repeat(Math.max(0, NEED - n));
+      q(".shots").innerHTML = this.kills.map(k => `<i class="${cls(k.sc)}"></i>`).join("") + "<i></i>".repeat(Math.max(0, NEED - n));
+      const pos = this.kills.filter(k => k.sc.s >= 0).length;
       const st = q(".status");
-      st.textContent = { idle: "대기", play: n ? `검사 중 ${n}/${NEED}` : "검사 중", ban: "정지", pass: "정상" }[this.state];
-      st.className = "status " + (this.state === "ban" ? "r" : this.state === "pass" ? "b" : n && p >= 0.5 ? "warn" : "");
+      st.textContent = { idle: "대기", play: n ? `양성 ${pos} / 4` : "검사 중", ban: "차단", pass: "정상", hold: "보류" }[this.state];
+      st.className = "status " + (this.state === "ban" ? "r" : this.state === "pass" ? "b" : this.state === "hold" ? "y" : pos ? "warn" : "");
       if (flash) { const h = q(".hit"); h.classList.remove("on"); void h.offsetWidth; h.classList.add("on"); }
     }
 

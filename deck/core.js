@@ -1,9 +1,10 @@
 // 발표 전체가 공유하는 데이터와 모델. 슬라이드에서 기록 → 봇 생성 → 학습 → 판독이 이 객체 하나로 이어진다.
 (function (root) {
   const MOVE = ["eff", "peak", "subs", "wobble", "jerk"];
-  const NAMES = { eff: "경로 효율", peak: "최고속도 시점", subs: "보정 횟수", wobble: "방향 떨림", jerk: "log 저크", dtcv: "샘플 간격 불규칙도" };
-  const KINDS = ["line", "minjerk", "curve", "mimic"];
-  const KIND_NAMES = { line: "직선 등속", minjerk: "최소 저크", curve: "곡선", mimic: "사람 흉내" };
+  const NAMES = { eff: "경로 효율", peak: "최고속도 시점", subs: "보정 횟수", wobble: "방향 떨림", jerk: "속도 변화", dtcv: "샘플 간격 불규칙도" };
+  const KINDS = ["line", "decay", "mimic"];
+  const KIND_NAMES = { line: "직선 스냅 봇", decay: "부드러운 감쇠 봇", mimic: "흔들기 추가 봇" };
+  const HOLD = 0.4;   // s가 [-0.4, 0) 이면 경계 → 보류
 
   const D = {
     human: [],      // { pts, target, f, src }
@@ -15,10 +16,10 @@
   };
   const emit = () => D.listeners.forEach(fn => fn());
 
-  function addHuman(pts, target, src = "live") {
+  function addHuman(pts, target, src = "live", group = "live") {
     const f = Judge.features(pts);
     if (!f) return null;
-    const tr = { pts, target, f, src };
+    const tr = { pts, target, f, src, group };
     D.human.push(tr);
     const dt = [];
     for (let i = 1; i < pts.length; i++) { const d = pts[i][0] - pts[i - 1][0]; if (d > 0) dt.push(d); }
@@ -44,7 +45,7 @@
       rs.forEach((r, i) => { if (r[7] === "click") last = i; });
       if (last < 0) continue;
       const pts = rs.slice(0, last + 1).map(r => [+r[4], +r[5], +r[6]]);
-      if (addHuman(pts, { x: +rs[0][8], y: +rs[0][9], r: +rs[0][10] }, src)) n++;
+      if (addHuman(pts, { x: +rs[0][8], y: +rs[0][9], r: +rs[0][10] }, src, rs[0][0])) n++;
     }
     return n;
   }
@@ -78,7 +79,7 @@
       for (const k of kinds) {
         const pts = Judge.botMove(start, [h.target.x, h.target.y, h.target.r], k, rng, noise, m);
         const f = Judge.features(pts);
-        if (f) out.push({ pts, target: h.target, f, kind: k });
+        if (f) out.push({ pts, target: h.target, f, kind: k, group: h.group });
       }
     }
     return out;
@@ -137,6 +138,46 @@
     return { tp, fp, fn, tn, precision: tp / Math.max(tp + fp, 1), recall: tp / Math.max(tp + fn, 1), accuracy: (tp + tn) / Math.max(tp + fp + fn + tn, 1) };
   }
 
+  // 같은 판(사람)에서 나온 기록과 그 표적으로 만든 봇은 학습/평가 한쪽에만 들어간다
+  function groupSplit(frac = 0.3, seed = 3) {
+    const groups = [...new Set(D.human.map(h => h.group))];
+    let test;
+    if (groups.length >= 2) {
+      const r = Judge.rand(seed), g = groups.slice().sort(() => r() - 0.5);
+      test = new Set(g.slice(0, Math.max(1, Math.round(g.length * frac))));
+      return {
+        Htr: D.human.filter(h => !test.has(h.group)), Hte: D.human.filter(h => test.has(h.group)),
+        Btr: D.bots.filter(b => !test.has(b.group)), Bte: D.bots.filter(b => test.has(b.group)),
+        by: "group", nGroups: groups.length, nTest: test.size,
+      };
+    }
+    // 판이 하나뿐이면 표적 단위로 나눈다: 같은 표적의 사람·봇 기록은 같은 쪽
+    const idx = D.human.map((_, i) => i), r = Judge.rand(seed);
+    idx.sort(() => r() - 0.5);
+    const k = Math.max(1, Math.round(idx.length * frac)), te = new Set(idx.slice(0, k).map(i => D.human[i].target));
+    return {
+      Htr: D.human.filter(h => !te.has(h.target)), Hte: D.human.filter(h => te.has(h.target)),
+      Btr: D.bots.filter(b => !te.has(b.target)), Bte: D.bots.filter(b => te.has(b.target)),
+      by: "target", nGroups: 1, nTest: k,
+    };
+  }
+
+  // 임계값: 학습한 사람 기록의 99%가 통과하는 점수. b에서 빼 두면 판정은 계속 s ≥ 0
+  function fixThreshold(model, human) {
+    const sc = human.map(h => Judge.score(h.f, model).s).sort((x, y) => x - y);
+    const a = Math.max(0, sc[Math.min(sc.length - 1, Math.ceil(sc.length * 0.99) - 1)] + 1e-6);
+    return { ...model, b: model.b - a, a };
+  }
+
+  // 처치 여러 번을 묶어서 판정
+  function verdict(kills, need = 6) {
+    const pos = kills.filter(k => k.sc.s >= 0).length;
+    const hold = kills.filter(k => k.sc.s >= -HOLD && k.sc.s < 0).length;
+    if (pos >= 4) return "ban";
+    if (kills.length >= need) return pos + hold >= 3 ? "hold" : "pass";
+    return null;
+  }
+
   function split(arr, frac, seed) {
     const r = Judge.rand(seed), a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -151,6 +192,6 @@
     } catch (e) { return 0; }
   }
 
-  root.Deck = { D, MOVE, NAMES, KINDS, KIND_NAMES, addHuman, addRows, parseCSV, fitFitts, makeBots, train, trainNow, score, confusion, split, loadSaved, mean,
+  root.Deck = { D, MOVE, NAMES, KINDS, KIND_NAMES, HOLD, groupSplit, fixThreshold, verdict, addHuman, addRows, parseCSV, fitFitts, makeBots, train, trainNow, score, confusion, split, loadSaved, mean,
     on(fn) { D.listeners.push(fn); } };
 })(window);

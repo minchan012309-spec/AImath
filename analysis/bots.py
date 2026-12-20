@@ -1,8 +1,8 @@
 import math, random
 import numpy as np
 
-KINDS = ["line", "minjerk", "curve", "mimic"]
-KIND_LABELS = {"line": "직선 등속", "minjerk": "최소 저크", "curve": "곡선", "mimic": "사람 흉내"}
+KINDS = ["line", "decay", "mimic"]
+KIND_LABELS = {"line": "직선 스냅 봇", "decay": "부드러운 감쇠 봇", "mimic": "흔들기 추가 봇", "minjerk": "최소 저크", "curve": "곡선"}
 COLS = ["session", "player", "kind", "trial", "t", "x", "y", "event", "tx", "ty", "tr"]
 
 
@@ -45,7 +45,7 @@ def fitts(D, r, a, b):
 def path_fn(p0, p1, kind, rng):
     dx, dy = p1[0] - p0[0], p1[1] - p0[1]
     D = math.hypot(dx, dy)
-    if kind in ("line", "minjerk"):
+    if kind in ("line", "minjerk", "decay"):
         return lambda s: (p0[0] + dx * s, p0[1] + dy * s)
     bend = rng.gauss(0, 0.1) * D
     cx = (p0[0] + p1[0]) / 2 - dy / D * bend
@@ -65,7 +65,9 @@ def move(p0, target, kind, rng, timing, fit, noise):
         aim = (tx, ty)
     D = math.hypot(aim[0] - p0[0], aim[1] - p0[1])
     T = fitts(D, r, *fit) * rng.lognormvariate(0, 0.15)
-    if kind != "mimic":
+    if kind == "line":
+        T *= 0.5
+    elif kind != "mimic":
         T *= 0.8
     T = max(T, 60)
 
@@ -83,7 +85,7 @@ def move(p0, target, kind, rng, timing, fit, noise):
         f = path_fn(a, b, k, rng)
         for t in timing.times(Ts, rng):
             u = t / Ts
-            s = u if k == "line" else minjerk(u)
+            s = u if k == "line" else 1 - (1 - u) ** 3 if k == "decay" else minjerk(u)
             pts.append((t0 + t, *f(s), u))
         t0 += Ts
 

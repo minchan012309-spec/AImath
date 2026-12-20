@@ -36,11 +36,12 @@
   addEventListener("keydown", e => {
     if (e.target.tagName === "INPUT") return;
     const h = hooks[slides[cur].id];
-    if (e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") {
+    if ([" ", "Enter", "ArrowRight", "ArrowUp", "PageDown"].includes(e.key)) {
       e.preventDefault();
-      if (e.key !== "ArrowRight" && h?.space && h.space()) return;
+      if (e.repeat) return;
+      if (h?.space && h.space()) return;
       go(cur + 1);
-    } else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); go(cur - 1); }
+    } else if (["ArrowLeft", "ArrowDown", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); h?.back && h.back() || go(cur - 1); }
     else if (e.key === "Home") go(0);
     else if (e.key === "End") go(slides.length - 1);
     else if (e.key === "f" || e.key === "F") {
@@ -108,10 +109,12 @@
 
   // ---------- data persistence ----------
   function save() {
-    try { localStorage.setItem("deck.human", JSON.stringify(D.human.map(h => [h.pts, h.target]))); } catch (e) {}
+    try { localStorage.setItem("deck.human", JSON.stringify(D.human.map(h => [h.pts, h.target, h.group]))); localStorage.setItem("deck.round", round); } catch (e) {}
   }
+  let round = 1;
   try {
-    JSON.parse(localStorage.getItem("deck.human") || "[]").forEach(([p, t]) => Deck.addHuman(p, t, "kept"));
+    JSON.parse(localStorage.getItem("deck.human") || "[]").forEach(([p, t, g]) => Deck.addHuman(p, t, "kept", g || "live-1"));
+    round = +(localStorage.getItem("deck.round") || 1);
   } catch (e) {}
 
   function humanExample() {
@@ -134,18 +137,19 @@
 
   // ---------- 1. title ----------
   {
-    const c = document.querySelector(".bgtrail");
+    const cs = [...document.querySelectorAll(".bgtrail")];
     const rng = Judge.rand(5);
     let trails = [];
     const m = () => ({ fitts: [260, 150], dt: window.MODEL?.dt });
     function add() {
       const p0 = [rng.uni(80, 920), rng.uni(60, 540)], t = Arena.newTarget({ x: p0[0], y: p0[1] });
       const human = trails.length % 2 === 0;
-      const pts = Judge.botMove(p0, [t.x, t.y, t.r], human ? "mimic" : "minjerk", rng, human ? 3 : 0, m());
+      const pts = Judge.botMove(p0, [t.x, t.y, t.r], human ? "mimic" : "decay", rng, human ? 3 : 0, m());
       trails.push({ pts, human, at: performance.now(), t });
     }
     (function loop(now) {
-      if (slides[0].classList.contains("on")) {
+      const c = cs.find(x => x.closest(".slide").classList.contains("on"));
+      if (c) {
         if (!trails.length || now - trails[trails.length - 1].at > 650) add();
         trails = trails.filter(tr => now - tr.at < 5200);
         const [g, w, h] = ctx2d(c);
@@ -166,35 +170,6 @@
     })(0);
   }
 
-  // ---------- 3. hypothesis ----------
-  {
-    let raf = 0, H = null, B = null, t0 = 0;
-    hooks["s-hypo"] = {
-      enter() {
-        H = humanExample();
-        if (!H) { $("hypoSrc").textContent = "기록 없음"; return; }
-        $("hypoSrc").textContent = H.label;
-        const rng = Judge.rand(9);
-        const pts = Judge.botMove([H.pts[0][1], H.pts[0][2]], [H.target.x, H.target.y, H.target.r], "minjerk", rng, 0, { fitts: D.fitts, dt: D.pool.length ? D.pool : MODEL.dt });
-        B = { pts, target: H.target, f: Judge.features(pts) };
-        t0 = performance.now();
-        cancelAnimationFrame(raf);
-        const loop = now => {
-          const el = ((now - t0) * 0.8) % 4200;
-          [[H, "hypoH", "hypoHs", BLUE], [B, "hypoB", "hypoBs", RED]].forEach(([e, a, s, col]) => {
-            const T = e.pts[e.pts.length - 1][0] - e.pts[0][0];
-            const u = Math.min(1, el / Math.max(T, 1) / 1.0);
-            drawPath($(a), e.pts, e.target, col, el);
-            drawSpeed($(s), e.f.speed, col, u);
-          });
-          raf = requestAnimationFrame(loop);
-        };
-        raf = requestAnimationFrame(loop);
-      },
-      leave() { cancelAnimationFrame(raf); },
-    };
-  }
-
   // ---------- 4. data ----------
   let arena;
   {
@@ -209,8 +184,8 @@
     }
     arena = new Arena($("rec"), {
       total: 15,
-      onTrial(pts, target) { Deck.addHuman(pts, target, "live"); save(); refresh(); return null; },
-      onDone() { $("dataNote").textContent = "기록 완료. 다음: 봇 데이터 생성."; },
+      onTrial(pts, target) { Deck.addHuman(pts, target, "live", "live-" + round); save(); refresh(); return null; },
+      onDone() { round++; save(); $("dataNote").textContent = "기록 완료. 다음: 봇 데이터 생성."; },
     });
     $("mkBots").onclick = () => {
       if (!D.human.length) { $("dataNote").textContent = "사람 기록이 먼저 필요해요."; return; }
@@ -218,9 +193,9 @@
       refresh();
       const recent = D.human.slice(-6), set = new Set(recent.map(h => h.target));
       arena.replay(D.bots.filter(b => set.has(b.target)));
-      $("dataNote").textContent = `봇 4종(직선 등속·최소 저크·곡선·사람 흉내)이 같은 표적 ${D.human.length}개를 재현. 이동 시간·샘플 간격: 사람 기록과 같게 맞춤.`;
+      $("dataNote").textContent = `봇 3종(직선 스냅·부드러운 감쇠·흔들기 추가)이 같은 표적 ${D.human.length}개를 재현 · 이동 시간과 기록 간격은 사람 기록에 맞춤`;
     };
-    $("again").onclick = () => { arena.reset(); $("dataNote").textContent = "가운데 시작 → 표적 15개."; };
+    $("again").onclick = () => { if (arena.hits) { round++; save(); } arena.reset(); $("dataNote").textContent = "가운데 시작 → 표적 15개."; };
     $("loadSaved").onclick = () => {
       const n = Deck.loadSaved();
       save(); refresh();
@@ -331,8 +306,9 @@
     function start() {
       if (!ensureBots()) { $("scatterNote").textContent = "사람 기록 없음 · 데이터 수집 슬라이드에서 먼저 기록"; return; }
       cancelAnimationFrame(anim);
-      const [Htr, Hte] = Deck.split(D.human, 0.3, 3), [Btr, Bte] = Deck.split(D.bots, 0.3, 4);
+      const sp = Deck.groupSplit(0.3, 3), { Htr, Hte, Btr, Bte } = sp;
       T.test = [Hte, Bte];
+      T.split = sp;
       const rank = MOVE.slice().sort((a, b) => fisher(b, Htr, Btr) - fisher(a, Htr, Btr));
       const fx = rank[0], fy = rank[1];
       const EP = 300;
@@ -352,15 +328,18 @@
         lossPlot(st.loss, EP);
         $("epoch").textContent = `반복 ${st.ep + 1} / ${EP}`;
         if (st.ep + 1 < EP) { anim = requestAnimationFrame(stepFn); return; }
-        D.model = { feats: MOVE, mu: st.mu, sd: st.sd, w: st.w, b: st.b };
+        D.model = Deck.fixThreshold({ feats: MOVE, mu: st.mu, sd: st.sd, w: st.w, b: st.b }, Htr);
+        bars($("wbars"), MOVE.concat("b"), st.w.concat(D.model.b), { b: "편향 b − a" });
         const c = Deck.confusion(D.model, Hte, Bte);
+        c.fpr = c.fp / Math.max(c.fp + c.tn, 1);
         T.cm = c;
         T.done = true;
         $("cm").classList.remove("hidden");
         $("cm").innerHTML = `<div class="h"></div><div class="h">봇이라고 판정</div><div class="h">사람이라고 판정</div>
           <div class="h">실제 봇</div><div class="ok">${c.tp}</div><div class="bad">${c.fn}</div>
           <div class="h">실제 사람</div><div class="bad">${c.fp}</div><div class="ok">${c.tn}</div>
-          <div class="sum">시험 데이터(30%) · 정밀도 ${pct(c.precision)} · 재현율 ${pct(c.recall)}</div>`;
+          <div class="sum">평가 데이터 · 정밀도 ${pct(c.precision)} · 재현율 ${pct(c.recall)} · 오탐률 ${pct(c.fpr)}</div>
+          <div class="sub">임계값 a = ${D.model.a.toFixed(2)} (학습한 사람의 99% 통과) · ${T.split.by === "group" ? `${T.split.nGroups}판 중 ${T.split.nTest}판을 평가용으로 분리` : `표적 단위 분리 · 평가용 표적 ${T.split.nTest}개`}</div>`;
         $("trainBtn").disabled = false;
         $("trainBtn").textContent = "다시 학습";
       };
@@ -422,8 +401,8 @@
     let fps = null;
     function onVerdict(v, kills) {
       if (v !== "ban") return;
-      const p = Deck.mean(kills.map(k => k.sc.p)), bot = kills.filter(k => k.sc.p >= 0.5).length;
-      $("banWhy").textContent = `사유: 비정상 조준 궤적 · 처치 ${kills.length}회 중 ${bot}회 봇 판정 · 평균 봇 점수 ${Math.round(p * 100)}`;
+      const bot = kills.filter(k => k.sc.s >= 0).length, hold = kills.filter(k => k.sc.s >= -Deck.HOLD && k.sc.s < 0).length;
+      $("banWhy").textContent = `사유: 비정상 조준 궤적 · 처치 ${kills.length}회 중 양성 ${bot}회${hold ? `, 경계선 ${hold}회` : ""} (기준: 4회 이상 양성)`;
       const last = kills[kills.length - 1];
       setTimeout(() => drawPath($("banPath"), last.pts, last.target, "#ff4655"), 400);
       const hm = k => D.human.length ? Deck.mean(D.human.map(h => h.f[k])) : null;
@@ -438,76 +417,138 @@
       return fps;
     }
     $("fpsHuman").onclick = () => ensure().start("human");
+    $("fpsLine").onclick = () => ensure().start("bot", "line", 0);
+    $("fpsDecay").onclick = () => ensure().start("bot", "decay", 0);
     $("fpsMimic").onclick = () => ensure().start("bot", "mimic", 1);
-    $("fpsJerk").onclick = () => ensure().start("bot", "minjerk", 0);
     $("fps").querySelector(".ban").onclick = () => { fps.clear(); fps.state = "idle"; fps.hud(); };
     hooks["s-fps"] = { enter() { ensure().hud(); } };
   }
 
-  // ---------- 9. trap ----------
-  hooks["s-trap"] = {
-    enter() {
-      if (!ensureBots()) return;
-      const F = MOVE.concat("dtcv");
-      const run = (bots, ulId, accId) => {
-        const [Htr, Hte] = Deck.split(D.human, 0.3, 5), [Btr, Bte] = Deck.split(bots, 0.3, 6);
-        const m = Deck.trainNow(Htr, Btr, { feats: F, epochs: 250 });
-        bars($(ulId), F, m.w);
-        const c = Deck.confusion(m, Hte, Bte);
-        $(accId).textContent = `정확도 ${pct(c.accuracy)}`;
-      };
-      run(Deck.makeBots({ timing: "own", seed: 21 }), "wUnfair", "aUnfair");
-      run(D.bots, "wFair", "aFair");
-    },
-  };
 
-  // ---------- 10. arms race ----------
+  // ---------- research: moving differences ----------
   {
-    const NZ = [0, 0.5, 1, 2, 3, 4, 6, 8];
-    let res = [];
-    function chart(prog = 1) {
-      const c = $("race"), [g, w, h] = ctx2d(c);
-      const P = { l: 70, r: 30, t: 30, b: 60 };
-      const X = v => P.l + v / 8 * (w - P.l - P.r), Y = v => h - P.b - v * (h - P.t - P.b);
-      g.strokeStyle = "#e3e6ea"; g.lineWidth = 1.5; g.fillStyle = MUTED; g.font = "15px Pretendard";
-      [0, 0.25, 0.5, 0.75, 1].forEach(v => { g.beginPath(); g.moveTo(P.l, Y(v)); g.lineTo(w - P.r, Y(v)); g.stroke(); g.fillText(pct(v), 14, Y(v) + 5); });
-      NZ.forEach(v => g.fillText(v + "px", X(v) - 12, h - P.b + 26));
-      g.fillText("손떨림 크기", w - P.r - 80, h - 8);
-      const series = [["caught", RED, "기존 판독기가 잡은 비율", []], ["retrained", INK, "그 봇까지 넣고 다시 학습했을 때", []], ["flagged", BLUE, "억울하게 봇으로 찍힌 사람", [8, 6]]];
-      series.forEach(([k, col, , dash], si) => {
-        g.strokeStyle = col; g.lineWidth = 4; g.setLineDash(dash); g.beginPath();
-        res.forEach((r, i) => { const x = X(r.noise), y = Y(r[k]); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-        g.stroke(); g.setLineDash([]);
-        g.fillStyle = col;
-        res.forEach(r => { g.beginPath(); g.arc(X(r.noise), Y(r[k]), 5.5, 0, 7); g.fill(); });
-      });
+    let raf = 0;
+    function examplePair() {
+      const H = humanExample();
+      if (!H) return null;
+      const rng = Judge.rand(9), m = { fitts: D.fitts, dt: D.pool.length ? D.pool : MODEL.dt };
+      const mk = k => { const pts = Judge.botMove([H.pts[0][1], H.pts[0][2]], [H.target.x, H.target.y, H.target.r], k, rng, 0, m); return { pts, target: H.target, f: Judge.features(pts) }; };
+      return { H, B: mk("decay"), S: mk("line") };
     }
-    function run() {
-      if (!ensureBots()) return;
-      const m = D.model || Deck.trainNow(D.human, D.bots);
-      res = [];
-      $("raceBtn").disabled = true;
-      let i = 0;
-      const next = () => {
-        const nz = NZ[i];
-        const mim = Deck.makeBots({ kinds: ["mimic"], noise: nz, seed: 100 + i });
-        const caught = mim.filter(b => Judge.score(b.f, m).s >= 0).length / (mim.length || 1);
-        const [Htr, Hte] = Deck.split(D.human, 0.3, 7), [Mtr, Mte] = Deck.split(mim, 0.3, 8);
-        const others = D.bots.filter(b => b.kind !== "mimic");
-        const m2 = Deck.trainNow(Htr, others.concat(Mtr), { epochs: 200 });
-        const c2 = Deck.confusion(m2, Hte, Mte);
-        res.push({ noise: nz, caught, retrained: c2.recall, flagged: c2.fp / Math.max(c2.fp + c2.tn, 1) });
-        chart();
-        $("raceOut").innerHTML = res.map(r => `<dt>손떨림 ${r.noise}px</dt><dd>${pct(r.caught)} → ${pct(r.retrained)}</dd>`).join("");
-        i++;
-        if (i < NZ.length) setTimeout(next, 120); else $("raceBtn").disabled = false;
-      };
-      next();
+    function both(c, A, B, fn) { const [g, w, h] = ctx2d(c); fn(g, w, h, A, B); }
+    function pathIn(g, w, h, e, box, col, upto = Infinity, lw = 2.4) {
+      const xs = e.pts.map(p => p[1]), ys = e.pts.map(p => p[2]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const [bx, by, bw, bh] = box, k = Math.min((bw - 24) / (x1 - x0 || 1), (bh - 24) / (y1 - y0 || 1));
+      const X = x => bx + 12 + (x - x0) * k + ((bw - 24) - (x1 - x0) * k) / 2, Y = y => by + 12 + (y - y0) * k + ((bh - 24) - (y1 - y0) * k) / 2;
+      g.strokeStyle = col; g.lineWidth = lw; g.beginPath();
+      let f = true;
+      for (const p of e.pts) { if (p[0] - e.pts[0][0] > upto) break; f ? g.moveTo(X(p[1]), Y(p[2])) : g.lineTo(X(p[1]), Y(p[2])); f = false; }
+      g.stroke();
+      return [X, Y];
     }
-    $("raceBtn").onclick = run;
-    hooks["s-race"] = { enter() { chart(); }, space() { if (!res.length && D.human.length) { run(); return true; } return false; } };
+    function speedIn(g, e, box, col) {
+      const v = e.f.speed, top = Math.max(...v) || 1, [bx, by, bw, bh] = box;
+      g.strokeStyle = col; g.lineWidth = 2.6; g.beginPath();
+      v.forEach((a, i) => { const x = bx + 10 + i / (v.length - 1) * (bw - 20), y = by + bh - 10 - a / top * (bh - 24); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+      g.stroke();
+    }
+    const lab = (g, t, x, y, col) => { g.fillStyle = col; g.font = "700 14px Pretendard"; g.fillText(t, x, y); };
+    hooks["s-moving"] = {
+      enter() {
+        const P = examplePair();
+        if (!P) return;
+        $("mvNote").textContent = `파랑: 사람 (${P.H.label}) · 빨강: 같은 표적을 맞힌 봇`;
+        const t0 = performance.now();
+        cancelAnimationFrame(raf);
+        const loop = now => {
+          const el = ((now - t0) * 0.7) % 3600;
+          // 1. 떨림: 경로 일부 확대
+          both($("mv1"), P.H, P.B, (g, w, h, A, B) => {
+            pathIn(g, w, h, A, [0, 0, w, h / 2], BLUE, el, 2.6); pathIn(g, w, h, B, [0, h / 2, w, h / 2], RED, el, 2.6);
+            lab(g, `사람 · 떨림 ${A.f.wobble.toFixed(1)}°`, 10, 20, BLUE); lab(g, `봇 · 떨림 ${B.f.wobble.toFixed(1)}°`, 10, h / 2 + 20, RED);
+          });
+          // 2. 보정 횟수: 속도 봉우리
+          both($("mv2"), P.H, P.B, (g, w, h, A, B) => {
+            speedIn(g, A, [0, 10, w, h / 2 - 10], BLUE); speedIn(g, B, [0, h / 2 + 10, w, h / 2 - 10], RED);
+            lab(g, `사람 · 봉우리 ${A.f.subs}개`, 10, 20, BLUE); lab(g, `봇 · 봉우리 ${B.f.subs}개`, 10, h / 2 + 20, RED);
+          });
+          // 3. 속도 변화: 사람 vs 직선 스냅(등속)
+          both($("mv3"), P.H, P.S, (g, w, h, A, B) => {
+            speedIn(g, A, [0, 10, w, h / 2 - 10], BLUE); speedIn(g, B, [0, h / 2 + 10, w, h / 2 - 10], RED);
+            lab(g, "사람 · 가속 후 감속", 10, 20, BLUE); lab(g, "직선 스냅 봇 · 등속", 10, h / 2 + 20, RED);
+          });
+          // 4. 경로 효율
+          both($("mv4"), P.H, P.S, (g, w, h, A, B) => {
+            const [X, Y] = pathIn(g, w, h, A, [0, 0, w, h], BLUE, Infinity, 2.6);
+            pathIn(g, w, h, B, [0, 0, w, h], RED, el, 2.6);
+            lab(g, `사람 ${A.f.eff.toFixed(3)}`, 10, 20, BLUE); lab(g, `봇 ${B.f.eff.toFixed(3)}`, 10, 40, RED);
+          });
+          raf = requestAnimationFrame(loop);
+        };
+        raf = requestAnimationFrame(loop);
+      },
+      leave() { cancelAnimationFrame(raf); },
+    };
   }
 
+  // ---------- bots table: animated paths ----------
+  {
+    let raf = 0;
+    hooks["s-bots"] = {
+      enter() {
+        const H = humanExample();
+        const tg = H ? H.target : { x: 760, y: 180, r: 26 }, start = H ? [H.pts[0][1], H.pts[0][2]] : [220, 430];
+        const m = { fitts: D.fitts, dt: D.pool.length ? D.pool : MODEL.dt };
+        const rng = Judge.rand(12);
+        const list = ["line", "decay", "mimic"].map(k => { const pts = Judge.botMove(start, [tg.x, tg.y, tg.r], k, rng, k === "mimic" ? 2 : 0, m); return { pts, target: tg }; });
+        list.push(H ? { pts: H.pts, target: H.target } : null);
+        $("ba3c").textContent = H ? `사람 (${H.label})` : "사람 (기록 없음)";
+        const t0 = performance.now();
+        cancelAnimationFrame(raf);
+        const loop = now => {
+          list.forEach((e, i) => { if (e) drawPath($("ba" + i), e.pts, e.target, i === 3 ? BLUE : RED, ((now - t0) * 0.7) % 3000, 22); });
+          raf = requestAnimationFrame(loop);
+        };
+        raf = requestAnimationFrame(loop);
+      },
+      leave() { cancelAnimationFrame(raf); },
+    };
+  }
+
+  // ---------- code walkthroughs ----------
+  {
+    const KW = /\b(function|const|let|for|if|return|of|new)\b/g;
+    function hl(line) {
+      const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const ci = line.indexOf("//");
+      const code = ci >= 0 ? line.slice(0, ci) : line, cm = ci >= 0 ? line.slice(ci) : "";
+      let h = esc(code)
+        .replace(/"([^"]*)"/g, '<span class="tk-s">"$1"</span>')
+        .replace(/\b(\d+(\.\d+)?)\b/g, '<span class="tk-n">$1</span>')
+        .replace(KW, '<span class="tk-k">$1</span>')
+        .replace(/\b([a-zA-Z_]\w*)(?=\()/g, '<span class="tk-f">$1</span>');
+      return h + (cm ? `<span class="tk-c">${esc(cm)}</span>` : "");
+    }
+    document.querySelectorAll(".codewrap").forEach(wrap => {
+      const pre = wrap.querySelector("pre"), src = wrap.querySelector(".src").textContent.replace(/^\n/, "");
+      pre.innerHTML = src.split("\n").map(l => `<span class="ln">${hl(l) || " "}</span>`).join("");
+      const steps = JSON.parse(pre.dataset.steps), lines = [...pre.querySelectorAll(".ln")];
+      const slide = wrap.closest(".slide");
+      let k = -1;
+      const show = () => {
+        pre.classList.toggle("stepping", k >= 0);
+        lines.forEach((l, i) => l.classList.toggle("on", k >= 0 && i + 1 >= steps[k][0] && i + 1 <= steps[k][1]));
+        wrap.querySelector(".cn").textContent = k >= 0 ? `${k + 1} / ${steps.length}` : `${steps.length}단계 · Space로 진행`;
+        wrap.querySelector(".ct").textContent = k >= 0 ? steps[k][2] : "";
+      };
+      hooks[slide.id] = {
+        enter() { k = -1; show(); },
+        space() { if (k < steps.length - 1) { k++; show(); return true; } return false; },
+        back() { if (k >= 0) { k--; show(); return true; } return false; },
+      };
+    });
+  }
 
   // ---------- theory ----------
   document.querySelectorAll(".tex").forEach(el => {
@@ -579,7 +620,7 @@
   // ---------- 11. end ----------
   hooks["s-end"] = {
     enter() {
-      if (T.cm) $("endNums").textContent = `사람 ${D.human.length}개 · 봇 ${D.bots.length}개 움직임으로 학습 · 평가 데이터(30%) 정밀도 ${pct(T.cm.precision)}, 재현율 ${pct(T.cm.recall)}`;
+      if (T.cm) $("endNums").textContent = `봇은 사람보다 경로가 곧고 떨림·보정이 적음 → 특징 5개 퍼셉트론으로 구분 가능 · 사람 ${D.human.length}개, 봇 ${D.bots.length}개 움직임 · 평가 데이터 정밀도 ${pct(T.cm.precision)}, 재현율 ${pct(T.cm.recall)}, 오탐률 ${pct(T.cm.fpr)}`;
     },
   };
 

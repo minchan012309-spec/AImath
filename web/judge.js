@@ -125,7 +125,7 @@
 
   function pathFn(p0, p1, kind, rng) {
     const dx = p1[0] - p0[0], dy = p1[1] - p0[1], D = Math.hypot(dx, dy) || 1;
-    if (kind === "line" || kind === "minjerk") return s => [p0[0] + dx * s, p0[1] + dy * s];
+    if (kind === "line" || kind === "minjerk" || kind === "decay") return s => [p0[0] + dx * s, p0[1] + dy * s];
     const bend = rng.gauss(0, 0.1) * D;
     const cx = (p0[0] + p1[0]) / 2 - dy / D * bend, cy = (p0[1] + p1[1]) / 2 + dx / D * bend;
     return s => {
@@ -139,7 +139,8 @@
     const aim = kind === "mimic" ? [tx + rng.gauss(0, r * 0.3), ty + rng.gauss(0, r * 0.3)] : [tx, ty];
     const D = Math.hypot(aim[0] - p0[0], aim[1] - p0[1]);
     let T = (m.fitts[0] + m.fitts[1] * Math.log2(D / (2 * r) + 1)) * Math.exp(rng.gauss(0, 0.15));
-    if (kind !== "mimic") T *= 0.8;
+    if (kind === "line") T *= 0.5;
+    else if (kind !== "mimic") T *= 0.8;
     T = Math.max(T, 60);
 
     let segs = [[p0, aim, T, kind]];
@@ -155,7 +156,7 @@
       const f = pathFn(a, b, k, rng);
       for (const t of times(Ts, rng, m.dt)) {
         const u = t / Ts;
-        pts.push([t0 + t, ...f(k === "line" ? u : minjerk(u))]);
+        pts.push([t0 + t, ...f(k === "line" ? u : k === "decay" ? 1 - (1 - u) ** 3 : minjerk(u))]);
       }
       t0 += Ts;
     }
