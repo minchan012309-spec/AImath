@@ -19,6 +19,7 @@ MIN_DIST = 260
 COLS = ["player_id", "device", "sens_note", "session_id", "trial", "t_ms", "x", "y",
         "event", "target_x", "target_y", "target_r", "hit"]
 BOT_TYPES = ["linear", "minjerk", "bezier", "human"]
+HUMANLIKE = ("human", "demo_human")   # demo_human = 실제 사람 데이터가 없을 때 쓰는 합성 예시(사람 아님!)
 
 
 def new_target(prev, rng):
@@ -39,7 +40,7 @@ def min_jerk(u):
 def move_time(dist, r, rng, bot_type):
     """Fitts 법칙 기반 이동 시간(ms). 봇은 사람보다 빠르고 분산이 작다."""
     idx = math.log2(dist / (2 * r) + 1)
-    if bot_type == "human":
+    if bot_type in HUMANLIKE:
         return max(120, (110 + 95 * idx) * rng.lognormvariate(0, 0.12))
     return max(40, (60 + 40 * idx) * rng.lognormvariate(0, 0.04))
 
@@ -58,7 +59,7 @@ def make_path(p0, p1, bot_type, rng):
     dx, dy = p1[0] - p0[0], p1[1] - p0[1]
     d = math.hypot(dx, dy)
     nx, ny = -dy / d, dx / d  # 수직 방향
-    bend = rng.gauss(0, 0.08 if bot_type == "bezier" else 0.05) * d
+    bend = rng.gauss(0, 0.08 if bot_type in ("bezier", "demo_human") else 0.05) * d
     c = ((p0[0] + p1[0]) / 2 + nx * bend, (p0[1] + p1[1]) / 2 + ny * bend)
     return lambda s: bezier(p0, c, p1, s)
 
@@ -83,12 +84,12 @@ def simulate_session(pid, bot_type, sid, rng, dt, jitter):
     for trial in range(1, TOTAL + 1):
         tx, ty, r = new_target(tg and (tg[0], tg[1]), rng)
         tg = (tx, ty, r)
-        base = [pid, "bot", bot_type, sid, trial]
+        base = [pid, "demo_human" if bot_type == "demo_human" else "bot", bot_type, sid, trial]
         tinfo = ["%.1f" % tx, "%.1f" % ty, r]
         rows.append(base + ["%.2f" % t0, "%.2f" % cur[0], "%.2f" % cur[1], "spawn"] + tinfo + [""])
 
         # 목표: 봇은 원 중심 근처(정확), human 봇은 중심에서 약간 벗어난 점
-        aim = (tx, ty) if bot_type != "human" else (tx + rng.gauss(0, r * 0.25), ty + rng.gauss(0, r * 0.25))
+        aim = (tx, ty) if bot_type not in HUMANLIKE else (tx + rng.gauss(0, r * 0.25), ty + rng.gauss(0, r * 0.25))
         T = move_time(math.hypot(aim[0] - cur[0], aim[1] - cur[1]), r, rng, bot_type)
         path = make_path(cur, aim, bot_type, rng)
         ts = sample_times(T, dt, jitter, rng)
@@ -98,9 +99,11 @@ def simulate_session(pid, bot_type, sid, rng, dt, jitter):
         for t in ts[1:]:
             u = t / T
             s = u if bot_type == "linear" else min_jerk(u)
+            if bot_type == "demo_human":
+                s = min_jerk(u ** 0.8)          # 사람은 가속이 빠르고 감속이 긴 비대칭 속도
             x, y = path(s)
-            if bot_type == "human":
-                amp = 1.2 * math.sin(math.pi * u) + 0.15   # 이동 중간에 떨림 큼
+            if bot_type in HUMANLIKE:
+                amp = (2.0 if bot_type == "demo_human" else 1.2) * math.sin(math.pi * u) + 0.15   # 이동 중간에 떨림 큼
                 nx = 0.85 * nx + rng.gauss(0, amp)
                 ny = 0.85 * ny + rng.gauss(0, amp)
                 x, y = x + nx, y + ny
@@ -109,7 +112,7 @@ def simulate_session(pid, bot_type, sid, rng, dt, jitter):
             rows.append(base + ["%.2f" % (t0 + t), "%.2f" % x, "%.2f" % y, "move"] + tinfo + [""])
             cur = (x, y)
         # 클릭 (human 봇은 반응 지연 + 약간의 위치 오차, 목표 안에 들어가도록 보정)
-        click_t = t0 + T + (rng.uniform(30, 90) if bot_type == "human" else rng.uniform(0, 8))
+        click_t = t0 + T + (rng.uniform(30, 90) if bot_type in HUMANLIKE else rng.uniform(0, 8))
         cx, cy = cur
         if math.hypot(cx - tx, cy - ty) > r * 0.9:
             cx, cy = tx + rng.gauss(0, r * 0.2), ty + rng.gauss(0, r * 0.2)
@@ -123,6 +126,7 @@ def main():
     ap.add_argument("--sessions", type=int, default=25, help="봇 종류별 세션 수")
     ap.add_argument("--dt", type=float, default=8.0, help="평균 샘플 간격(ms)")
     ap.add_argument("--jitter", type=float, default=1.5, help="샘플 간격 표준편차(ms)")
+    ap.add_argument("--demo-human", type=int, default=0, help="합성 예시 사람 세션 수(실제 데이터 없을 때만)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default="bot_sessions.csv")
     a = ap.parse_args()
@@ -131,10 +135,12 @@ def main():
     with open(a.out, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(COLS)
-        for bt in BOT_TYPES:
-            for k in range(a.sessions):
-                pid = "BOT_%s_%02d" % (bt, k)
-                w.writerows(simulate_session(pid, bt, pid, rng, a.dt, a.jitter))
+        plan = [(bt, a.sessions) for bt in BOT_TYPES] + [("demo_human", a.demo_human)]
+        for bt, cnt in plan:
+            for k in range(cnt):
+                pid = ("DEMO_%02d" if bt == "demo_human" else "BOT_" + bt + "_%02d") % k
+                jit = a.jitter * 2.5 if bt == "demo_human" else a.jitter   # 사람(OS 이벤트)은 간격이 더 불규칙
+                w.writerows(simulate_session(pid, bt, pid, rng, a.dt, jit))
                 n += 1
     print("wrote %d sessions -> %s" % (n, a.out))
 
