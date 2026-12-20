@@ -135,9 +135,10 @@
 
   // ---------- 표준화: 서로 다른 눈금 → 같은 눈금 ----------
   loopOn("s-learn", t => {
+    lossDraw(t);
     {
       const [g, w, h] = ctx2d($("zFx"));
-      const u = ease(clamp(((t % 5) - 0.8) / 1.6));
+      const u = 0.5 - 0.5 * Math.cos(t * 1.1);
       const curve = (m, s, col, lab, y0) => {
         const M = m + (0 - m) * u, Sd = s + (1 - s) * u; // 평균→0, 표준편차→1
         g.strokeStyle = col; g.fillStyle = col + "22"; g.lineWidth = 3; g.beginPath();
@@ -177,6 +178,61 @@
       g.fillStyle = RED; g.fillText("기울기 L′(w)", X(xc) + 14, Y(y0) - 14);
     }
   });
+
+  // ---------- 손실 함수: s가 움직이면 L이 따라 변함 ----------
+  function lossDraw(t) {
+    const c = $("thSig"); if (!c) return;
+    const [g, w, h] = ctx2d(c), P = 34;
+    const X = v => P + (v + 3) / 6 * (w - P - 10), Y = v => h - P - v / 16 * (h - P - 10);
+    g.strokeStyle = "#c9cdd3"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(P, 8); g.lineTo(P, h - P); g.lineTo(w - 8, h - P); g.stroke();
+    g.fillStyle = MUTED; g.font = "14px Pretendard"; g.fillText("s", w - 16, h - P + 20); g.fillText("L", P - 18, 18);
+    const s = 2.4 * Math.sin(t * 0.9);
+    [[1, RED, "정답 봇 (y = 1)"], [-1, BLUE, "정답 사람 (y = −1)"]].forEach(([y, col, name], k) => {
+      g.strokeStyle = col; g.lineWidth = 3; g.beginPath();
+      for (let i = 0; i <= 60; i++) { const v = -3 + i / 10; i ? g.lineTo(X(v), Y((y - v) ** 2)) : g.moveTo(X(v), Y((y - v) ** 2)); }
+      g.stroke();
+      g.fillStyle = col; g.font = "600 14px Pretendard"; g.fillText(name, k ? X(0.9) : X(-2.9), 20);
+      const L = (y - s) ** 2;
+      g.setLineDash([4, 4]); g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(s), Y(L)); g.lineTo(P, Y(L)); g.stroke(); g.setLineDash([]);
+      g.shadowColor = col; g.shadowBlur = 12; g.beginPath(); g.arc(X(s), Y(L), 8, 0, 7); g.fill(); g.shadowBlur = 0;
+      g.font = "600 14px Pretendard"; g.fillText("L = " + L.toFixed(2), P + 6, Y(L) - 6 - k * 0);
+    });
+    g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.moveTo(X(s), h - P); g.lineTo(X(s), 30); g.stroke();
+    g.fillStyle = INK; g.font = "600 15px Pretendard"; g.fillText("s = " + s.toFixed(2), X(s) + 8, h - P - 8);
+  }
+
+  // ---------- 퍼셉트론 결정 경계: 학습하며 자리를 찾아가는 직선 ----------
+  {
+    const pts = [];
+    let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const gs = () => Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(2 * Math.PI * r());
+    for (let i = 0; i < 64; i++) { const bot = i % 2; pts.push({ bot, x: (bot ? 0.68 : 0.32) + gs() * 0.1, y: (bot ? 0.32 : 0.66) + gs() * 0.1, ph: r() * 7 }); }
+    loopOn("s-perc", t => {
+      const c = $("thBound"); if (!c) return;
+      const [g, w, h] = ctx2d(c);
+      const cyc = t % 7, a0 = Math.atan2(0.96, 0.76), off = 1.2 * Math.exp(-cyc * 1.1) * Math.cos(cyc * 3.2);
+      const ang = a0 + off, sh = 0.18 * Math.exp(-cyc * 0.9) * Math.sin(cyc * 2.6);
+      const cx = 0.5 + sh, cy = 0.5 - sh * 0.4, dx = Math.cos(ang), dy = Math.sin(ang);
+      // 영역 색
+      g.save(); g.beginPath();
+      g.moveTo((cx - dx * 2) * w, (cy - dy * 2) * h); g.lineTo((cx + dx * 2) * w, (cy + dy * 2) * h); g.lineTo(w * 3, -h * 2); g.closePath();
+      g.fillStyle = "rgba(255,74,92,.06)"; g.fill(); g.restore();
+      for (const p of pts) {
+        const x = (p.x + Math.sin(t * 0.8 + p.ph) * 0.006) * w, y = (p.y + Math.cos(t * 0.7 + p.ph) * 0.006) * h;
+        const side = (x / w - cx) * dy - (y / h - cy) * dx; // >0 → 오른쪽 위
+        const wrong = p.bot ? side < 0 : side > 0;
+        g.globalAlpha = 0.75; g.fillStyle = p.bot ? RED : BLUE;
+        g.beginPath(); g.arc(x, y, 5.5, 0, 7); g.fill();
+        if (wrong) { g.globalAlpha = 1; g.strokeStyle = YEL; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 10, 0, 7); g.stroke(); }
+      }
+      g.globalAlpha = 1; g.strokeStyle = INK; g.lineWidth = 3.5;
+      g.beginPath(); g.moveTo((cx - dx) * w, (cy - dy) * h); g.lineTo((cx + dx) * w, (cy + dy) * h); g.stroke();
+      g.font = "600 15px Pretendard"; g.fillStyle = BLUE; g.fillText("s < 0 · 사람", 14, h - 14);
+      g.fillStyle = RED; g.fillText("s ≥ 0 · 봇", w - 96, 24);
+      const wrongN = pts.filter(p => { const side = (p.x - cx) * dy - (p.y - cy) * dx; return p.bot ? side < 0 : side > 0; }).length;
+      g.fillStyle = MUTED; g.fillText(`잘못 분류 ${wrongN}개`, 14, 24);
+    });
+  }
 
   // ---------- 안티치트 판정 흐름 ----------
   {

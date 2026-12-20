@@ -595,3 +595,9 @@ mark { background: linear-gradient(transparent 62%, rgba(255,210,63,.75) 62%); c
 .lg.lr::before { background: var(--red); } .lg.ly::before { background: #ffd23f; } .lg.lb::before { background: var(--blue); }
 .pipe { transform: scale(1.04); transform-origin: center; }
 .vbadge { margin: 0 8px; font-size: 36px; }
+
+/* 퍼셉트론 신호 흐름 */
+#thNeuron line { stroke-dasharray: 9 7; animation: flow .9s linear infinite; }
+#thNeuron circle[r="34"] { animation: beat 1.8s ease-in-out infinite; transform-origin: 390px 140px; }
+@keyframes flow { to { stroke-dashoffset: -32; } }
+@keyframes beat { 50% { transform: scale(1.08); } }
