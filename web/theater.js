@@ -1,7 +1,7 @@
 // 한 번의 움직임을 퍼셉트론이 판정하는 과정을 3D로 재생한다.
 // render(t)는 t초 시점의 화면을 처음부터 다시 계산하므로 아무 지점으로나 넘겨도 된다.
 (function (root) {
-  const NAMES = { eff: "경로 효율", peak: "최고속도 시점", subs: "보정 횟수", wobble: "방향 떨림", jerk: "log 저크" };
+  const NAMES = { eff: "경로 효율", peak: "최고속도 시점", subs: "보정 횟수", wobble: "방향 떨림", jerk: "속도 변화" };
   const UNIT = { eff: "", peak: "", subs: "번", wobble: "°", jerk: "" };
   const DIG = { eff: 3, peak: 2, subs: 0, wobble: 1, jerk: 2 };
   const SUB = "₁₂₃₄₅₆";
@@ -275,7 +275,7 @@
     [7.4, 8.8, "x₂ 최고속도 시점: 속도 기둥 중 최댓값(노랑)의 위치"],
     [8.8, 10.2, "x₃ 보정 횟수 = 속도 봉우리 수"],
     [10.2, 11.6, "x₄ 방향 떨림 = 진행 방향 변화의 표준편차"],
-    [11.6, 13.2, "x₅ log 저크 = 가속도 변화의 크기"],
+    [11.6, 13.2, "x₅ 속도 변화 = 가속도가 바뀐 정도"],
     [13.2, 16.6, "표준화 z = (x − 평균) ÷ 표준편차"],
     [16.6, 17.6, "선 굵기 = |w| · 빨강 w > 0 (봇 쪽) · 파랑 w < 0 (사람 쪽)"],
     [17.6, 23.6, "가중합 s = w₁z₁ + w₂z₂ + … + w₅z₅ + b"],
@@ -462,7 +462,7 @@
     const vu = seg(t, 27, 27.7);
     v.style.opacity = vu;
     v.style.transform = `translateY(${(1 - ease(vu)) * 24}px)`;
-    const cap = CAPTIONS.find(c => t >= c[0] && t < c[1]);
+    const cap = CAPTIONS.find(c => t >= c[0] && t < c[1]) || CAPTIONS[CAPTIONS.length - 1];
     const capEl = el.querySelector(".caption");
     if (capEl.dataset.txt !== cap[2]) { capEl.dataset.txt = cap[2]; capEl.textContent = cap[2]; capEl.classList.remove("in"); void capEl.offsetWidth; capEl.classList.add("in"); }
     capEl.classList.toggle("hidden", !cap[2]);

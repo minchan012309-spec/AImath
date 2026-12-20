@@ -29,6 +29,8 @@
       try { history.replaceState(null, "", "#" + next.id); } catch (e) {}
     };
     hooks[prev.id]?.leave?.();
+    const fwd = i > cur;
+    next.querySelectorAll(".bx").forEach(b => b.classList.toggle("in", !fwd && !instant ? true : false));
     if (!instant && document.startViewTransition) document.startViewTransition(swap).finished.then(() => hooks[next.id]?.enter?.());
     else { swap(); hooks[next.id]?.enter?.(); }
   }
@@ -40,8 +42,16 @@
       e.preventDefault();
       if (e.repeat) return;
       if (h?.space && h.space()) return;
+      const nb = slides[cur].querySelector(".bx:not(.in)");
+      if (nb) { nb.classList.add("in"); return; }
       go(cur + 1);
-    } else if (["ArrowLeft", "ArrowDown", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); h?.back && h.back() || go(cur - 1); }
+    } else if (["ArrowLeft", "ArrowDown", "PageUp", "Backspace"].includes(e.key)) {
+      e.preventDefault();
+      if (h?.back && h.back()) return;
+      const shown = slides[cur].querySelectorAll(".bx.in");
+      if (shown.length) { shown[shown.length - 1].classList.remove("in"); return; }
+      go(cur - 1);
+    }
     else if (e.key === "Home") go(0);
     else if (e.key === "End") go(slides.length - 1);
     else if (e.key === "f" || e.key === "F") {
@@ -133,41 +143,6 @@
       D.botsFor = D.human.length;
     }
     return true;
-  }
-
-  // ---------- 1. title ----------
-  {
-    const cs = [...document.querySelectorAll(".bgtrail")];
-    const rng = Judge.rand(5);
-    let trails = [];
-    const m = () => ({ fitts: [260, 150], dt: window.MODEL?.dt });
-    function add() {
-      const p0 = [rng.uni(80, 920), rng.uni(60, 540)], t = Arena.newTarget({ x: p0[0], y: p0[1] });
-      const human = trails.length % 2 === 0;
-      const pts = Judge.botMove(p0, [t.x, t.y, t.r], human ? "mimic" : "decay", rng, human ? 3 : 0, m());
-      trails.push({ pts, human, at: performance.now(), t });
-    }
-    (function loop(now) {
-      const c = cs.find(x => x.closest(".slide").classList.contains("on"));
-      if (c) {
-        if (!trails.length || now - trails[trails.length - 1].at > 650) add();
-        trails = trails.filter(tr => now - tr.at < 5200);
-        const [g, w, h] = ctx2d(c);
-        const sx = w / 1000, sy = h / 600;
-        for (const tr of trails) {
-          const el = (now - tr.at) * 0.9, fade = Math.min(1, (5200 - (now - tr.at)) / 1500);
-          g.globalAlpha = 0.22 * fade;
-          g.strokeStyle = tr.human ? BLUE : RED;
-          g.lineWidth = 3;
-          g.beginPath();
-          let first = true;
-          for (const p of tr.pts) { if (p[0] > el) break; first ? g.moveTo(p[1] * sx, p[2] * sy) : g.lineTo(p[1] * sx, p[2] * sy); first = false; }
-          g.stroke();
-        }
-        g.globalAlpha = 1;
-      }
-      requestAnimationFrame(loop);
-    })(0);
   }
 
   // ---------- 4. data ----------
@@ -458,7 +433,7 @@
       enter() {
         const P = examplePair();
         if (!P) return;
-        $("mvNote").textContent = `파랑: 사람 (${P.H.label}) · 빨강: 같은 표적을 맞힌 봇`;
+        $("mvNote").innerHTML = `<span class="hb">사람 · ${P.H.label}</span> <span class="rb">같은 표적을 맞힌 봇</span>`;
         const t0 = performance.now();
         cancelAnimationFrame(raf);
         const loop = now => {
@@ -539,7 +514,7 @@
       const show = () => {
         pre.classList.toggle("stepping", k >= 0);
         lines.forEach((l, i) => l.classList.toggle("on", k >= 0 && i + 1 >= steps[k][0] && i + 1 <= steps[k][1]));
-        wrap.querySelector(".cn").textContent = k >= 0 ? `${k + 1} / ${steps.length}` : `${steps.length}단계 · Space로 진행`;
+        wrap.querySelector(".cn").textContent = k >= 0 ? `${k + 1} / ${steps.length}` : `${steps.length}단계 · → 로 진행`;
         wrap.querySelector(".ct").textContent = k >= 0 ? steps[k][2] : "";
       };
       hooks[slide.id] = {
@@ -620,10 +595,15 @@
   // ---------- 11. end ----------
   hooks["s-end"] = {
     enter() {
-      if (T.cm) $("endNums").textContent = `봇은 사람보다 경로가 곧고 떨림·보정이 적음 → 특징 5개 퍼셉트론으로 구분 가능 · 사람 ${D.human.length}개, 봇 ${D.bots.length}개 움직임 · 평가 데이터 정밀도 ${pct(T.cm.precision)}, 재현율 ${pct(T.cm.recall)}, 오탐률 ${pct(T.cm.fpr)}`;
+      if (!T.cm) return;
+      const count = (el, v) => { const t0 = performance.now(); const f = now => { const u = Math.min(1, (now - t0) / 1200), e = 1 - (1 - u) ** 3; el.textContent = Math.round(v * 100 * e) + "%"; if (u < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
+      count($("kP"), T.cm.precision); count($("kR"), T.cm.recall); count($("kF"), T.cm.fpr);
+      $("endNums").textContent = `평가 데이터 기준 · 사람 ${D.human.length}개, 봇 ${D.bots.length}개 움직임`;
     },
   };
 
+  window.DeckHooks = hooks;
+  window.DeckCtx = { ctx2d, drawPath, humanExample };
   // ---------- start ----------
   const start = slides.findIndex(s => "#" + s.id === location.hash);
   slides.forEach(s => s.classList.remove("on"));
@@ -631,5 +611,5 @@
   slides[cur].classList.add("on");
   $("prog").firstElementChild.style.width = (cur / (slides.length - 1) * 100) + "%";
   $("pageNo").textContent = `${cur + 1} / ${slides.length}`;
-  hooks[slides[cur].id]?.enter?.();
+  addEventListener("DOMContentLoaded", () => hooks[slides[cur].id]?.enter?.());
 })();
