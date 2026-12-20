@@ -36,7 +36,7 @@
   const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
   const std = a => { const m = mean(a); return Math.sqrt(mean(a.map(v => (v - m) ** 2))); };
 
-  function countPeaks(v, floor = 0.15, dip = 0.8) {
+  function peaksOf(v, floor = 0.15, dip = 0.8) {
     const vmax = Math.max(...v), kept = [];
     for (let i = 1; i < v.length - 1; i++) {
       if (!(v[i] >= v[i - 1] && v[i] > v[i + 1] && v[i] > floor * vmax)) continue;
@@ -49,7 +49,7 @@
       }
       kept.push(i);
     }
-    return kept.length;
+    return kept;
   }
 
   function features(pts) {
@@ -85,7 +85,7 @@
     return {
       eff: path > 0 ? Math.min(D / path, 1) : 1,
       peak: (im + 0.5) / v.length,
-      subs: countPeaks(v),
+      subs: peaksOf(v).length, peaks: peaksOf(v), gx, gy, t0: t[0],
       wobble,
       jerk: Math.log10(Math.max(J, 1)),
       dtcv: dt.length > 2 ? std(dt) / mean(dt) : 0,

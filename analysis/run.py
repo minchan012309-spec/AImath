@@ -187,6 +187,18 @@ def main():
     model = dict(feats=MOVE, mu=m3.mu.round(4).tolist(), sd=m3.sd.round(4).tolist(),
                  w=m3.w.round(4).tolist(), b=round(float(m3.b), 4), fitts=[round(a, 1), round(b, 1)],
                  dt=[round(float(d), 2) for d in pool], trained_on=dict(players=len(players), sessions=len(sessions)))
+    ex = []
+    seen = set()
+    for tr in human:
+        if tr["session"] not in seen and features(tr) and len(ex) < 3:
+            seen.add(tr["session"])
+            ex.append((tr, ("합성 예시 · 사람" if provisional else "사람 · " + tr["player"])))
+    for k in KINDS:
+        tr = next(b for b in bt if b["kind"] == k and features(b))
+        ex.append((tr, "봇 · " + KIND_LABELS[k]))
+    model["examples"] = [dict(who=who, target=dict(x=tr["tx"], y=tr["ty"], r=tr["tr"]),
+                              pts=[[round(float(a), 1), round(float(b), 1), round(float(c), 1)] for a, b, c in zip(tr["t"], tr["x"], tr["y"])])
+                         for tr, who in ex]
     if provisional:
         model["provisional"] = True
     with open(os.path.join(ROOT, "web", "model.js"), "w", encoding="utf-8") as f:

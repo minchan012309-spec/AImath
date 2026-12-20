@@ -10,7 +10,7 @@
   const KINDS = { line: "직선 등속", minjerk: "최소 저크", curve: "곡선", mimic: "사람 흉내" };
   let mode = "record", S = null, bot = null, botKind = "mimic";
   const log = [];
-  let ix = -1, stage = 0;
+  let ix = -1;
 
   // ---------- session ----------
   function stamp() {
@@ -278,144 +278,85 @@
   }
 
 
-  // ---------- inference view ----------
-  const FMT = { eff: 3, peak: 2, subs: 0, wobble: 1, jerk: 2 };
-  const sgn = (v, d = 2) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d);
+  // ---------- inference theater ----------
+  const th = $("theater"), scrub = $("scrub");
+  let loaded = -1;
 
-  function stepOn() {
-    const st = $("stages");
-    stage = stage >= 4 ? 0 : stage + 1;
-    st.classList.toggle("stepping", stage > 0);
-    st.querySelectorAll("article").forEach(a => {
-      const n = +a.dataset.st;
-      a.classList.toggle("lit", n === stage);
-      a.classList.toggle("past", n < stage);
+  function fmt(x) { return `0:${String(Math.floor(x)).padStart(2, "0")}`; }
+
+  function examples() {
+    if (log.length || !M || !M.examples) return;
+    M.examples.forEach(e => {
+      const f = Judge.features(e.pts);
+      if (f) log.push({ pts: e.pts, f, sc: Judge.score(f), target: e.target, who: e.who });
     });
-    $("stepBtn").textContent = stage === 0 ? "단계별로 보기" : stage < 4 ? `다음 단계 (${stage}/4)` : "전체 보기";
-  }
-
-  function sizeCanvas(c) {
-    const d = window.devicePixelRatio || 1, b = c.getBoundingClientRect();
-    c.width = Math.round(b.width * d); c.height = Math.round(b.height * d);
-    const g = c.getContext("2d");
-    g.setTransform(d, 0, 0, d, 0, 0);
-    return [g, b.width, b.height];
-  }
-
-  function drawPath(e) {
-    const [g, w, h] = sizeCanvas($("ipath"));
-    const t = e.target, xs = e.pts.map(p => p[1]).concat([t.x - t.r, t.x + t.r]), ys = e.pts.map(p => p[2]).concat([t.y - t.r, t.y + t.r]);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const k = Math.min((w - 32) / (x1 - x0 || 1), (h - 32) / (y1 - y0 || 1));
-    const X = x => 16 + (x - x0) * k + ((w - 32) - (x1 - x0) * k) / 2, Y = y => 16 + (y - y0) * k + ((h - 32) - (y1 - y0) * k) / 2;
-    g.clearRect(0, 0, w, h);
-    [[1, "#ffd0d5"], [0.64, "#fff"], [0.3, "#ffd0d5"]].forEach(([f, c]) => { g.fillStyle = c; g.beginPath(); g.arc(X(t.x), Y(t.y), t.r * k * f, 0, 7); g.fill(); });
-    const col = e.sc.s >= 0 ? RED : BLUE;
-    g.strokeStyle = col; g.lineWidth = 1.8; g.lineJoin = g.lineCap = "round";
-    g.beginPath(); e.pts.forEach((p, i) => i ? g.lineTo(X(p[1]), Y(p[2])) : g.moveTo(X(p[1]), Y(p[2]))); g.stroke();
-    g.fillStyle = col; g.globalAlpha = 0.35;
-    e.pts.forEach(p => { g.beginPath(); g.arc(X(p[1]), Y(p[2]), 1.6, 0, 7); g.fill(); });
-    g.globalAlpha = 1; g.fillStyle = INK;
-    g.beginPath(); g.arc(X(e.pts[0][1]), Y(e.pts[0][2]), 4, 0, 7); g.fill();
-    $("ipathNote").textContent = `점 ${e.pts.length}개 = (시간, x, y) · 거리 ${Math.round(e.f.dist)}px · ${Math.round(e.f.dur)}ms`;
-  }
-
-  function drawSpeed(e) {
-    const [g, w, h] = sizeCanvas($("ispeed"));
-    const v = e.f.speed, top = Math.max(...v) || 1, pad = 18;
-    const X = i => pad + i / Math.max(v.length - 1, 1) * (w - pad - 4), Y = a => h - 18 - a / top * (h - 34);
-    g.clearRect(0, 0, w, h);
-    g.strokeStyle = "#c9cdd2"; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(pad, h - 18); g.lineTo(w - 4, h - 18); g.stroke();
-    g.fillStyle = "rgba(21,23,26,.07)"; g.beginPath(); g.moveTo(X(0), Y(0));
-    v.forEach((a, i) => g.lineTo(X(i), Y(a))); g.lineTo(X(v.length - 1), Y(0)); g.fill();
-    g.strokeStyle = INK; g.lineWidth = 1.6; g.beginPath();
-    v.forEach((a, i) => i ? g.lineTo(X(i), Y(a)) : g.moveTo(X(i), Y(a))); g.stroke();
-    const im = v.indexOf(top);
-    g.fillStyle = "#ffd23f"; g.strokeStyle = INK; g.beginPath(); g.arc(X(im), Y(top), 5, 0, 7); g.fill(); g.stroke();
-    g.fillStyle = "#70757d"; g.font = "11px Pretendard, sans-serif"; g.textBaseline = "top";
-    g.fillText("속도 (10 ms마다)", pad, h - 14);
-    g.textAlign = "right"; g.fillText(`최고속도 시점 ${e.f.peak.toFixed(2)} · 속도 봉우리 ${e.f.subs}개`, w - 4, h - 14);
-    g.textAlign = "left";
-  }
-
-  function renderTable(e) {
-    const z = M.feats.map((k, i) => (e.f[k] - M.mu[i]) / M.sd[i]);
-    $("itable").innerHTML = `<tr><th>특징</th><th>x</th><th>μ</th><th>σ</th><th>z</th></tr>` +
-      M.feats.map((k, i) => `<tr><td><i class="ix">x${SUB[i]}</i>${NAMES[k]}</td><td>${e.f[k].toFixed(FMT[k])}</td><td>${M.mu[i].toFixed(2)}</td><td>${M.sd[i].toFixed(2)}</td><td>${sgn(z[i])}</td></tr>`).join("");
-    return z;
-  }
-
-  const SUB = "₁₂₃₄₅₆₇₈₉";
-
-  function renderNeuron(e, z) {
-    const sy = i => 28 + i * 46, CX = 58, SX = 262, SY = 150, big = Math.max(...M.w.map(Math.abs), Math.abs(M.b));
-    let out = "";
-    const edge = (y, w, label) => {
-      const c = w >= 0 ? RED : BLUE, sw = 1.2 + 6 * Math.abs(w) / big;
-      const mx = CX + 19 + (SX - 30 - CX - 19) * 0.3, my = y + (SY - y) * 0.3;
-      return `<line x1="${CX + 19}" y1="${y}" x2="${SX - 30}" y2="${SY}" stroke="${c}" stroke-width="${sw.toFixed(1)}" opacity=".75"/>` +
-        `<text x="${mx}" y="${my - 5}" font-size="13" text-anchor="middle" fill="${c}" font-weight="700" stroke="#fff" stroke-width="4" paint-order="stroke">${label}</text>`;
-    };
-    M.feats.forEach((k, i) => out += edge(sy(i), M.w[i], `w${SUB[i]} ${sgn(M.w[i])}`));
-    out += edge(276, M.b, "b " + sgn(M.b));
-    M.feats.forEach((k, i) => {
-      out += `<text x="${CX - 26}" y="${sy(i) + 5}" font-size="14" text-anchor="end" fill="#70757d" font-style="italic">z${SUB[i]}</text>` +
-        `<circle cx="${CX}" cy="${sy(i)}" r="19" fill="#fff" stroke="${INK}" stroke-width="1.4"/>` +
-        `<text x="${CX}" y="${sy(i) + 4.5}" font-size="12.5" text-anchor="middle" font-weight="700">${sgn(z[i], 1)}</text>`;
-    });
-    out += `<circle cx="${CX}" cy="276" r="19" fill="#f2f3f5" stroke="${INK}" stroke-width="1.4"/><text x="${CX}" y="281" font-size="13" text-anchor="middle" font-weight="700">1</text>`;
-    out += `<circle cx="${SX}" cy="${SY}" r="30" fill="${INK}"/><text x="${SX}" y="${SY + 9}" font-size="26" text-anchor="middle" fill="#fff">Σ</text>`;
-    out += `<text x="${SX}" y="${SY + 56}" font-size="16" text-anchor="middle" font-weight="800">s = ${sgn(e.sc.s)}</text>`;
-    out += `<line x1="${SX + 30}" y1="${SY}" x2="330" y2="${SY}" stroke="${INK}" stroke-width="1.6"/><path d="M328 ${SY - 6} L338 ${SY} L328 ${SY + 6}Z" fill="${INK}"/>`;
-    $("ineuron").setAttribute("viewBox", "0 0 340 300");
-    $("ineuron").innerHTML = out;
-    $("isum").innerHTML = M.feats.map((k, i) =>
-      `<li><span>w${SUB[i]}z${SUB[i]} ${NAMES[k]}</span><span>${sgn(M.w[i])} × ${sgn(z[i])} = <b>${sgn(M.w[i] * z[i])}</b></span></li>`).join("") +
-      `<li><span>b 편향</span><span><b>${sgn(M.b)}</b></span></li><li class="tot"><span>s</span><span>${sgn(e.sc.s)}</span></li>`;
-  }
-
-  function renderStep(e) {
-    const s = e.sc.s, R = Math.max(6, Math.ceil(Math.abs(s) * 1.25));
-    const X = v => 30 + (Math.max(-R, Math.min(R, v)) + R) / (2 * R) * 270, Y1 = 40, Y0 = 150, x0 = X(0);
-    let sig = "";
-    for (let i = 0; i <= 60; i++) { const v = -R + 2 * R * i / 60; sig += (i ? "L" : "M") + X(v).toFixed(1) + " " + (Y0 - (Y0 - Y1) / (1 + Math.exp(-v))).toFixed(1); }
-    const bot = s >= 0, ys = bot ? Y1 : Y0;
-    $("istep").innerHTML =
-      `<line x1="30" y1="${Y0}" x2="300" y2="${Y0}" stroke="#c9cdd2"/><line x1="${x0}" y1="20" x2="${x0}" y2="${Y0 + 6}" stroke="#c9cdd2"/>` +
-      `<path d="${sig}" fill="none" stroke="#c9cdd2" stroke-width="1.5" stroke-dasharray="3 3"/>` +
-      `<line x1="30" y1="${Y0}" x2="${x0}" y2="${Y0}" stroke="${BLUE}" stroke-width="3"/><line x1="${x0}" y1="${Y1}" x2="300" y2="${Y1}" stroke="${RED}" stroke-width="3"/>` +
-      `<circle cx="${x0}" cy="${Y0}" r="4" fill="#fff" stroke="${BLUE}" stroke-width="2"/><circle cx="${x0}" cy="${Y1}" r="4" fill="${RED}"/>` +
-      `<text x="22" y="${Y1 + 4}" font-size="11" text-anchor="end" fill="#70757d">1</text><text x="22" y="${Y0 + 4}" font-size="11" text-anchor="end" fill="#70757d">0</text>` +
-      `<text x="${x0}" y="${Y0 + 22}" font-size="11" text-anchor="middle" fill="#70757d">0</text>` +
-      `<text x="30" y="${Y0 + 22}" font-size="11" fill="#70757d">−${R}</text><text x="300" y="${Y0 + 22}" font-size="11" text-anchor="end" fill="#70757d">${R}</text>` +
-      `<line x1="${X(s)}" y1="${ys}" x2="${X(s)}" y2="${Y0}" stroke="${INK}" stroke-dasharray="3 3"/>` +
-      `<circle cx="${X(s)}" cy="${ys}" r="6.5" fill="${INK}" stroke="#fff" stroke-width="2"/>` +
-      `<text x="${Math.min(Math.max(X(s), 60), 270)}" y="${ys - 12}" font-size="12" text-anchor="middle" font-weight="800">s = ${sgn(s)}</text>` +
-      `<text x="300" y="${Y0 + 42}" font-size="11" text-anchor="end" fill="#70757d">s ≥ 0 → 1(봇),  s &lt; 0 → 0(사람)</text>`;
-    $("iout").innerHTML = bot ? `<span style="color:${RED}">1 · 봇</span><small>s ≥ 0</small>` : `<span style="color:${BLUE}">0 · 사람</span><small>s &lt; 0</small>`;
-    $("iprob").textContent = `점선은 학습할 때 쓴 시그모이드 σ(s). 이 값으로 바꾸면 봇일 확률 ${Math.round(e.sc.p * 100)}% — 경사하강법은 이 확률이 정답에 가까워지도록 w와 b를 고쳤다.`;
   }
 
   function renderInfer() {
+    examples();
     const has = log.length > 0;
     $("empty").classList.toggle("hidden", has);
-    $("stages").classList.toggle("hidden", !has);
-    document.querySelector(".pager").classList.toggle("hidden", !has);
-    $("stepBtn").classList.toggle("hidden", !has);
+    th.classList.toggle("hidden", !has);
     if (!has) return;
     ix = Math.max(0, Math.min(ix, log.length - 1));
-    const e = log[ix];
-    $("which").textContent = `${ix + 1} / ${log.length} · ${e.who}`;
+    $("which").textContent = `${ix + 1} / ${log.length} · ${log[ix].who}`;
     $("prev").disabled = ix === 0;
     $("next").disabled = ix === log.length - 1;
-    drawPath(e);
-    drawSpeed(e);
-    renderNeuron(e, renderTable(e));
-    renderStep(e);
+    if (loaded !== ix || !Theater.ready) {
+      Theater.load(log[ix], M);
+      Theater.ready = true;
+      loaded = ix;
+      Theater.seek(0);
+      requestAnimationFrame(() => { Theater.resize(); Theater.play(); playIcon(); });
+    }
   }
-  window.addEventListener("resize", () => { if (mode === "infer") renderInfer(); });
 
+  function playIcon() { $("playBtn").classList.toggle("on", Theater.playing); }
+
+  Theater.init($("stage"));
+  scrub.querySelector(".marks").innerHTML = Theater.CHAPTERS.map(([at, name], i) =>
+    `<button data-at="${at}" style="left:${at / Theater.END * 100}%">${name}</button>`).join("");
+  Theater.onTick = x => {
+    const p = x / Theater.END * 100;
+    scrub.querySelector(".fill").style.width = p + "%";
+    scrub.querySelector(".knob").style.left = p + "%";
+    $("clock").textContent = `${fmt(x)} / ${fmt(Theater.END)}`;
+    scrub.querySelectorAll(".marks button").forEach((b, i, all) =>
+      b.classList.toggle("on", x >= +b.dataset.at && (i === all.length - 1 || x < +all[i + 1].dataset.at)));
+  };
+  Theater.onEnd = playIcon;
+  $("playBtn").onclick = () => { Theater.playing ? Theater.pause() : Theater.play(); playIcon(); };
+  scrub.querySelectorAll(".marks button").forEach(b => b.onclick = e => { e.stopPropagation(); Theater.seek(+b.dataset.at + 0.01); });
+  scrub.addEventListener("pointerdown", e => {
+    if (e.target.closest(".marks")) return;
+    const was = Theater.playing;
+    Theater.pause();
+    const go = ev => { const r = scrub.getBoundingClientRect(); Theater.seek((ev.clientX - r.left) / r.width * Theater.END); };
+    go(e);
+    scrub.setPointerCapture(e.pointerId);
+    scrub.onpointermove = go;
+    scrub.onpointerup = () => { scrub.onpointermove = scrub.onpointerup = null; if (was) Theater.play(); playIcon(); };
+  });
+
+  async function fullscreen(on) {
+    if (on === th.classList.contains("fs")) return;
+    const swap = () => th.classList.toggle("fs", on);
+    try {
+      if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen();
+      if (!on && document.fullscreenElement) await document.exitFullscreen();
+    } catch (e) {}
+    if (document.startViewTransition) await document.startViewTransition(swap).finished.catch(() => {});
+    else swap();
+    Theater.resize();
+  }
+  $("fsBtn").onclick = () => fullscreen(!th.classList.contains("fs"));
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) fullscreen(false); });
+  let idle = 0;
+  th.addEventListener("pointermove", () => {
+    th.classList.remove("idle");
+    clearTimeout(idle);
+    idle = setTimeout(() => th.classList.add("idle"), 2200);
+  });
   // ---------- saving ----------
   const csvOf = rows => COLS.join(",") + "\n" + rows.map(r => r.join(",")).join("\n") + "\n";
 
@@ -492,7 +433,8 @@
     $("arena").classList.toggle("hidden", inf);
     document.querySelector("aside").classList.toggle("hidden", inf);
     $("infer").classList.toggle("hidden", !inf);
-    if (inf) { S = null; ix = log.length - 1; stage = 0; renderInfer(); return; }
+    if (!inf && window.Theater) Theater.pause();
+    if (inf) { S = null; ix = log.length - 1; loaded = -1; renderInfer(); return; }
     $("saveBox").classList.add("hidden");
     S = m === "bot" ? null : newSession("human");
     $("nDone").textContent = 0;
@@ -515,7 +457,6 @@
   $("toInfer").onclick = () => setMode("infer");
   $("prev").onclick = () => { if (ix > 0) { ix--; renderInfer(); } };
   $("next").onclick = () => { if (ix < log.length - 1) { ix++; renderInfer(); } };
-  $("stepBtn").onclick = stepOn;
   $("mkBot").onclick = () => {
     const r = Judge.rand(Date.now() & 0xffffffff);
     const g = newTarget({ x: W / 2, y: H / 2 });
@@ -529,7 +470,9 @@
     if (mode !== "infer" || /INPUT|SELECT/.test(e.target.tagName)) return;
     if (e.key === "ArrowLeft") $("prev").click();
     else if (e.key === "ArrowRight") $("next").click();
-    else if (e.key === " ") { e.preventDefault(); stepOn(); }
+    else if (e.key === " ") { e.preventDefault(); $("playBtn").click(); }
+    else if (e.key === "f" || e.key === "F") fullscreen(!th.classList.contains("fs"));
+    else if (e.key === "Home") Theater.seek(0);
   });
   $("botGo").onclick = () => { bot ? botStop() : botStart(); hint(); };
   $("reset").onclick = () => { if (mode === "bot") { if (bot) botStart(); else resetReadout(); } else setMode(mode); };

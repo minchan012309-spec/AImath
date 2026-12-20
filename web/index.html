@@ -27,42 +27,34 @@
   </section>
 
   <section id="infer" class="hidden">
-    <div class="ihead">
-      <h2>퍼셉트론 추론 과정</h2>
-      <div class="pager">
-        <button id="prev" aria-label="이전 움직임">‹</button>
-        <span id="which" class="muted"></span>
-        <button id="next" aria-label="다음 움직임">›</button>
+    <div id="theater">
+      <div class="stage" id="stage">
+        <canvas></canvas>
+        <div class="labels"></div>
+        <div class="chapter"></div>
+        <div class="chips"></div>
+        <div class="caption"></div>
+        <div class="verdict"></div>
+        <button class="fs" id="fsBtn" aria-label="전체화면">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        </button>
       </div>
-      <button id="stepBtn" class="primary">단계별로 보기</button>
+      <div class="bar">
+        <button id="playBtn" class="play" aria-label="재생">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path class="ip" d="M7 4.5v15l12-7.5z" fill="currentColor"/><path class="ipa" d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="currentColor"/></svg>
+        </button>
+        <div class="scrub" id="scrub"><div class="track"><i class="fill"></i></div><div class="marks"></div><i class="knob"></i></div>
+        <span id="clock">0:00</span>
+        <div class="pager">
+          <button id="prev" aria-label="이전 움직임">‹</button>
+          <span id="which"></span>
+          <button id="next" aria-label="다음 움직임">›</button>
+        </div>
+      </div>
     </div>
     <div id="empty" class="hidden">
-      <p>아직 판정한 움직임이 없어요. 판독 탭에서 표적을 몇 개 맞히거나, 봇 움직임을 하나 만들어 보세요.</p>
+      <p>판정한 움직임이 아직 없어요. 판독 탭에서 표적을 몇 개 맞히거나 봇 움직임을 하나 만들어 보세요.</p>
       <button id="mkBot">봇 움직임 하나 만들기</button>
-    </div>
-    <div id="stages">
-      <article data-st="1">
-        <h3><b>1</b><span>입력 — 마우스 궤적</span></h3>
-        <canvas id="ipath"></canvas>
-        <canvas id="ispeed"></canvas>
-        <p class="note" id="ipathNote"></p>
-      </article>
-      <article data-st="2">
-        <h3><b>2</b><span>특징 x를 뽑고 표준화</span></h3>
-        <table id="itable"></table>
-        <p class="note">z = (x − μ) ÷ σ. μ, σ는 학습 데이터의 평균과 표준편차라서, 단위가 다른 특징도 같은 눈금으로 비교된다.</p>
-      </article>
-      <article data-st="3">
-        <h3><b>3</b><span>가중합 s = Σ w<sub>i</sub>z<sub>i</sub> + b</span></h3>
-        <svg id="ineuron" viewBox="0 0 340 300"></svg>
-        <ul id="isum"></ul>
-      </article>
-      <article data-st="4">
-        <h3><b>4</b><span>계단 함수로 출력</span></h3>
-        <svg id="istep" viewBox="0 0 320 200"></svg>
-        <div id="iout"></div>
-        <p class="note" id="iprob"></p>
-      </article>
     </div>
   </section>
 
@@ -127,8 +119,10 @@
   </aside>
 </main>
 
+<script src="lib/three.min.js"></script>
 <script src="model.js"></script>
 <script src="judge.js"></script>
+<script src="theater.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

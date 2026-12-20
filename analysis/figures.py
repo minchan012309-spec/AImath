@@ -182,13 +182,6 @@ def main():
 
     # 9. Fitts
     fi = res["fitts"]
-    ids, mts = [], []
-    for r in rows:
-        if r["kind"] == "human":
-            tr = float(r["dist"])
-            mts.append(float(r["dur"]))
-    for tr in human:
-        pass
     xs_, ys_ = [], []
     hid = {(t["session"], t["trial"]): t for t in human}
     for r in rows:
