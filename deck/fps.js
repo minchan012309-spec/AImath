@@ -366,7 +366,7 @@
       el.className = "kf";
       el.innerHTML = `<b>${this.who === "bot" ? "PLAYER_02" : "나"}</b><svg viewBox="0 0 40 14" width="40" height="14"><path d="M2 5h24l4-3h8v6H26l-2 4h-4l1-4H2z" fill="currentColor"/></svg>` +
         (head ? '<svg viewBox="0 0 14 14" width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="7" r="1.6" fill="currentColor"/></svg>' : "") +
-        `<span>표적 ${this.kills.length}</span>` + (sc ? `<em class="${sc.p >= 0.5 ? "r" : "b"}">봇 ${Math.round(sc.p * 100)}%</em>` : "");
+        `<span>표적 ${this.kills.length}</span>` + (sc ? `<em class="${sc.p >= 0.5 ? "r" : "b"}">봇 ${Math.round(sc.p * 100)}</em>` : "");
       f.prepend(el);
       while (f.children.length > 5) f.lastChild.remove();
       const kb = this.wrap.querySelector(".killbanner");

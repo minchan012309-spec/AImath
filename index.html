@@ -50,27 +50,6 @@
   <p class="note">아래 그래프는 이동 중 속도. 사람: 떨림과 재조준으로 봉우리 여러 개 · 봇: 매끄러운 종 모양 하나.</p>
 </section>
 
-<section class="slide" id="s-model">
-  <p class="kicker">이론</p>
-  <h2 class="vt">피츠 법칙과 최소 저크 모델</h2>
-  <div class="two th">
-    <div class="card">
-      <h3>피츠 법칙 · 사람의 이동 시간</h3>
-      <div class="tex d">MT = a + b\,\log_2\!\left(\frac{D}{W}+1\right)</div>
-      <p>D: 표적까지 거리, W: 표적 지름. 멀고 작은 표적일수록 이동 시간 증가.</p>
-      <canvas id="thFitts"></canvas>
-      <p class="small">a, b는 기록 데이터에 최소제곱 회귀로 결정 → 봇 이동 시간에 그대로 사용 (봇이 속도로 들키지 않게)</p>
-    </div>
-    <div class="card">
-      <h3>최소 저크 모델 · 봇의 기본 궤적</h3>
-      <div class="tex d">x(u) = 10u^3 - 15u^4 + 6u^5</div>
-      <div class="tex d">v(u) = x'(u) = 30u^2 - 60u^3 + 30u^4</div>
-      <p>저크(가속도의 변화율)의 제곱합 <span class="tex">\int \left(\frac{d^3x}{dt^3}\right)^2 dt</span>이 최소가 되는 궤적. u = 시간 ÷ 전체 시간.</p>
-      <canvas id="thJerk"></canvas>
-      <p class="small">사람 팔 운동의 이상적 모형 → 실제 사람은 여기에 생리적 떨림(8~12 Hz)과 재조준이 더해짐</p>
-    </div>
-  </div>
-</section>
 
 <section class="slide" id="s-data">
   <p class="kicker">데이터 수집 · 실시간</p>
@@ -82,7 +61,6 @@
       <div class="num r"><span id="nB">0</span><small>봇 움직임</small></div>
       <dl>
         <dt>이벤트 빈도</dt><dd id="hz">–</dd>
-        <dt>피츠 법칙</dt><dd id="fitts">–</dd>
       </dl>
       <button id="mkBots" class="primary">봇 데이터 만들기</button>
       <div class="row">
@@ -116,33 +94,34 @@
       <h3>결정 경계</h3>
       <canvas id="thBound"></canvas>
       <div class="tex d">w_1x_1 + w_2x_2 + b = 0</div>
-      <p class="small">특징 2개면 직선, 5개면 5차원 공간의 평면(초평면). 직선 하나로 나뉘는 경우(선형 분리)만 완벽히 구분 → XOR처럼 섞인 데이터는 불가. 그래서 잘 나뉘는 특징 선택이 핵심.</p>
+      <p class="small">특징이 2개면 경계는 직선. 직선 하나로 나뉘는 데이터만 완벽히 구분 → XOR을 단일 퍼셉트론으로 못 만드는 이유와 같음. 그래서 사람과 봇이 잘 나뉘는 특징 선택이 핵심.</p>
     </div>
   </div>
 </section>
 
 <section class="slide" id="s-learn">
   <p class="kicker">이론</p>
-  <h2 class="vt">표준화 · 손실 함수 · 경사하강법</h2>
+  <h2 class="vt">표준화 · 오차 제곱 · 경사하강법</h2>
   <div class="three th">
     <div class="card">
       <h3>표준화</h3>
-      <div class="tex d">z_i = \frac{x_i - \mu_i}{\sigma_i}</div>
-      <p class="small">μ: 평균, σ: 표준편차. 경로 효율(0~1)과 방향 떨림(수십 °)처럼 단위가 다른 특징을 같은 눈금으로 → 가중치 크기 비교 가능</p>
+      <div class="tex d">z = \frac{x - m}{\sigma}</div>
+      <p class="small">m: 평균, σ: 표준편차. 경로 효율(0~1)과 방향 떨림(수십 °)처럼 단위가 다른 특징을 같은 눈금으로 맞춤 → 가중치 크기끼리 비교 가능</p>
     </div>
     <div class="card">
-      <h3>시그모이드와 손실 함수</h3>
-      <div class="tex d">p = \sigma(s) = \frac{1}{1+e^{-s}}</div>
-      <div class="tex d">L = -\left[\,y\ln p + (1-y)\ln(1-p)\,\right]</div>
+      <h3>오차와 손실 함수</h3>
+      <p class="small">정답 y: 봇 = 1, 사람 = −1</p>
+      <div class="tex d">\text{오차} = y - s</div>
+      <div class="tex d">L = \frac{1}{n}\sum (y - s)^2</div>
       <canvas id="thSig"></canvas>
-      <p class="small">계단 함수는 기울기가 0이라 학습 불가 → 학습할 때만 매끄러운 σ(s) 사용. 정답(y)과 멀수록 L 증가</p>
+      <p class="small">s가 정답에서 멀수록 L이 커짐 → L이 가장 작아지는 w, b를 찾는 것이 학습</p>
     </div>
     <div class="card">
       <h3>경사하강법</h3>
-      <div class="tex d">\frac{\partial L}{\partial w_i} = (p - y)\,z_i \qquad \frac{\partial L}{\partial b} = p - y</div>
-      <div class="tex d">w_i \leftarrow w_i - k\,(p-y)\,z_i</div>
-      <p class="small">교과서의 <span class="tex">a \leftarrow a - kL'(a)</span> 를 변수 6개(w₁~w₅, b)에 동시에 적용. 모든 데이터의 평균 기울기로 300번 반복, k = 0.4</p>
-      <p class="small">k가 너무 크면 진동·발산, 너무 작으면 느린 수렴</p>
+      <div class="tex d">w_1 \leftarrow w_1 - k\,L'(w_1)</div>
+      <p class="small">교과서의 <span class="tex">a \leftarrow a - kL'(a)</span> 그대로. 다른 값은 고정하고 w₁에 대한 L의 기울기만큼 이동 → w₂ ~ w₅, b도 같은 방법</p>
+      <div class="tex d">L'(w_1) = -\frac{2}{n}\sum (y - s)\,z_1</div>
+      <p class="small">한 번에 모두 갱신하는 과정을 300번 반복, 학습률 k = 0.1. k가 너무 크면 진동·발산, 너무 작으면 느린 수렴</p>
     </div>
   </div>
 </section>
@@ -158,7 +137,7 @@
     <div class="trainside">
       <div class="formula">
         <div>s = w₁z₁ + w₂z₂ + w₃z₃ + w₄z₄ + w₅z₅ + b</div>
-        <div class="muted">w ← w − k · ∂L/∂w &nbsp;&nbsp; (k = 0.4)</div>
+        <div class="muted">wᵢ ← wᵢ − k · L′(wᵢ) &nbsp;&nbsp; (k = 0.1)</div>
       </div>
       <ul id="wbars"></ul>
       <div class="lossbox"><canvas id="loss"></canvas><span id="epoch">반복 0</span></div>
@@ -185,7 +164,7 @@
       <h3>지표</h3>
       <div class="tex d">\text{정밀도} = \frac{TP}{TP+FP} \qquad \text{재현율} = \frac{TP}{TP+FN}</div>
       <p>정밀도: 봇이라고 판정한 것 중 실제 봇의 비율<br>재현율: 실제 봇 중 잡아낸 비율</p>
-      <p class="small">안티치트에서 FP는 정상 플레이어 계정 정지 → <mark>정밀도 우선</mark>. 그래서 AIM GUARD는 움직임 한 번이 아닌 처치 여러 번의 평균 확률로 판정</p>
+      <p class="small">안티치트에서 FP는 정상 플레이어 계정 정지 → <mark>정밀도 우선</mark>. 그래서 AIM GUARD는 움직임 한 번이 아닌 처치 여러 번의 평균 점수로 판정</p>
       <p class="acc" id="metricLive"></p>
     </div>
   </div>
@@ -228,7 +207,7 @@
     <div class="fpstitle"><p class="kicker">실전</p><h2 class="vt">AIM GUARD</h2></div>
     <div class="guard">
       <div class="gh"><b>AIM GUARD</b><span class="status">대기</span></div>
-      <p class="gl">봇 확률 · 지금까지 평균</p>
+      <p class="gl">봇 점수 · 지금까지 평균</p>
       <div class="gauge"><i></i></div>
       <div class="gp">–</div>
       <div class="shots"></div>

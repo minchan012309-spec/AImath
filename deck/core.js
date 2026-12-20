@@ -88,9 +88,9 @@
     return rows.map(r => feats.map(k => r.f[k]));
   }
 
-  // perceptron: s = w·z + b, weights from gradient descent on the log-loss of sigmoid(s).
-  // A generator so a slide can draw every few epochs.
-  function* train(human, bots, { feats = MOVE, epochs = 300, lr = 0.4 } = {}) {
+  // perceptron: s = w·z + b. 정답은 봇 +1, 사람 -1. 손실은 오차 제곱의 평균, 가중치마다 a ← a - kL'(a).
+  // 슬라이드가 몇 번마다 그릴 수 있게 generator로 만든다.
+  function* train(human, bots, { feats = MOVE, epochs = 300, lr = 0.1 } = {}) {
     const X = matrix(human, feats).concat(matrix(bots, feats));
     const y = human.map(() => 0).concat(bots.map(() => 1));
     const wt = y.map(v => v ? 0.5 / bots.length : 0.5 / human.length);
@@ -107,9 +107,9 @@
       for (let i = 0; i < Z.length; i++) {
         let s = b;
         for (let j = 0; j < d; j++) s += w[j] * Z[i][j];
-        const p = Math.min(Math.max(1 / (1 + Math.exp(-s)), 1e-9), 1 - 1e-9);
-        L -= wt[i] * (y[i] ? Math.log(p) : Math.log(1 - p));
-        const g = (p - y[i]) * wt[i];
+        const err = s - (y[i] ? 1 : -1);
+        L += wt[i] * err * err;
+        const g = 2 * err * wt[i];
         for (let j = 0; j < d; j++) gw[j] += g * Z[i][j];
         gb += g;
       }

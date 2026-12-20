@@ -521,7 +521,7 @@
 
   function verdict(entry) {
     const bot = entry.sc.s >= 0;
-    return `<b class="${bot ? "r" : "b"}">${bot ? "봇" : "사람"}</b><span>s = ${sgn(entry.sc.s)} ${bot ? "≥" : "<"} 0 &nbsp;→&nbsp; 출력 ${bot ? 1 : 0}</span><small>시그모이드 σ(s) = 봇 확률 ${Math.round(entry.sc.p * 100)}%</small>`;
+    return `<b class="${bot ? "r" : "b"}">${bot ? "봇" : "사람"}</b><span>s = ${sgn(entry.sc.s)} ${bot ? "≥" : "<"} 0 &nbsp;→&nbsp; 출력 ${bot ? 1 : 0}</span><small>봇 점수 (s + 1) ÷ 2 = ${Math.round(entry.sc.p * 100)}%</small>`;
   }
 
   root.Theater = {

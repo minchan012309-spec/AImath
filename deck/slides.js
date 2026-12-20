@@ -205,10 +205,7 @@
         const s = D.pool.slice().sort((a, b) => a - b);
         $("hz").textContent = Math.round(1000 / Math.max(s[s.length >> 1], 0.1)) + " Hz";
       }
-      if (D.human.length >= 8) {
-        const [a, b] = Deck.fitFitts();
-        $("fitts").textContent = `MT = ${Math.round(a)} + ${Math.round(b)}·ID`;
-      }
+      if (D.human.length >= 8) Deck.fitFitts();
     }
     arena = new Arena($("rec"), {
       total: 15,
@@ -221,7 +218,7 @@
       refresh();
       const recent = D.human.slice(-6), set = new Set(recent.map(h => h.target));
       arena.replay(D.bots.filter(b => set.has(b.target)));
-      $("dataNote").textContent = `봇 4종(직선 등속·최소 저크·곡선·사람 흉내)이 같은 표적 ${D.human.length}개를 재현. 이동 시간: 방금 구한 피츠 법칙 · 샘플 간격: 사람 기록.`;
+      $("dataNote").textContent = `봇 4종(직선 등속·최소 저크·곡선·사람 흉내)이 같은 표적 ${D.human.length}개를 재현. 이동 시간·샘플 간격: 사람 기록과 같게 맞춤.`;
     };
     $("again").onclick = () => { arena.reset(); $("dataNote").textContent = "가운데 시작 → 표적 15개."; };
     $("loadSaved").onclick = () => {
@@ -329,7 +326,7 @@
       g.strokeStyle = INK; g.lineWidth = 3; g.beginPath();
       loss.forEach((L, i) => { const x = i / (epochs - 1) * w, y = h - 4 - L / top * (h - 24); i ? g.lineTo(x, y) : g.moveTo(x, y); });
       g.stroke();
-      g.fillStyle = MUTED; g.font = "14px Pretendard"; g.fillText("손실 L", 0, 14);
+      g.fillStyle = MUTED; g.font = "14px Pretendard"; g.fillText("손실 L (오차 제곱의 평균)", 0, 14);
     }
     function start() {
       if (!ensureBots()) { $("scatterNote").textContent = "사람 기록 없음 · 데이터 수집 슬라이드에서 먼저 기록"; return; }
@@ -426,7 +423,7 @@
     function onVerdict(v, kills) {
       if (v !== "ban") return;
       const p = Deck.mean(kills.map(k => k.sc.p)), bot = kills.filter(k => k.sc.p >= 0.5).length;
-      $("banWhy").textContent = `사유: 비정상 조준 궤적 · 처치 ${kills.length}회 중 ${bot}회 봇 판정 · 평균 봇 확률 ${pct(p)}`;
+      $("banWhy").textContent = `사유: 비정상 조준 궤적 · 처치 ${kills.length}회 중 ${bot}회 봇 판정 · 평균 봇 점수 ${Math.round(p * 100)}`;
       const last = kills[kills.length - 1];
       setTimeout(() => drawPath($("banPath"), last.pts, last.target, "#ff4655"), 400);
       const hm = k => D.human.length ? Deck.mean(D.human.map(h => h.f[k])) : null;
@@ -525,36 +522,6 @@
     g.save(); g.translate(P - 12, 10 + g.measureText(yl).width); g.rotate(-Math.PI / 2); g.fillText(yl, 0, 0); g.restore();
   }
 
-  hooks["s-model"] = {
-    enter() {
-      {
-        const [g, w, h] = ctx2d($("thFitts")), P = 40;
-        axes(g, w, h, P, "난이도 ID", "이동 시간");
-        const pts = D.human.map(t => [Math.log2(t.f.dist / (2 * t.target.r) + 1), t.f.dur]);
-        const [a, b] = D.human.length >= 8 ? Deck.fitFitts() : D.fitts;
-        const xmax = 5, ymax = Math.max(a + b * xmax, ...pts.map(p => p[1])) * 1.1;
-        const X = v => P + v / xmax * (w - P - 12), Y = v => h - P - v / ymax * (h - P - 12);
-        g.fillStyle = BLUE; g.globalAlpha = 0.5;
-        pts.forEach(([x, y]) => { g.beginPath(); g.arc(X(x), Y(y), 4, 0, 7); g.fill(); });
-        g.globalAlpha = 1; g.strokeStyle = INK; g.lineWidth = 3;
-        g.beginPath(); g.moveTo(X(0), Y(a)); g.lineTo(X(xmax), Y(a + b * xmax)); g.stroke();
-        g.fillStyle = INK; g.font = "700 16px Pretendard";
-        g.fillText(`MT = ${Math.round(a)} + ${Math.round(b)}·ID` + (pts.length ? `  (사람 ${pts.length}개)` : "  (기록 전 기본값)"), P + 12, 24);
-      }
-      {
-        const [g, w, h] = ctx2d($("thJerk")), P = 40;
-        axes(g, w, h, P, "u (시간 비율)", "");
-        const X = u => P + u * (w - P - 12), Y = v => h - P - v * (h - P - 16);
-        const curve = (f, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); for (let i = 0; i <= 100; i++) { const u = i / 100; i ? g.lineTo(X(u), Y(f(u))) : g.moveTo(X(u), Y(f(u))); } g.stroke(); };
-        curve(u => 10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5, INK, 3);
-        curve(u => (30 * u ** 2 - 60 * u ** 3 + 30 * u ** 4) / 1.875, RED, 3);
-        g.font = "700 15px Pretendard";
-        g.fillStyle = INK; g.fillText("위치 x(u)", X(0.72), Y(0.97));
-        g.fillStyle = RED; g.fillText("속도 v(u) · 종 모양", X(0.03), Y(0.78));
-      }
-    },
-  };
-
   hooks["s-perc"] = {
     enter() {
       const svg = $("thNeuron");
@@ -591,17 +558,14 @@
   hooks["s-learn"] = {
     enter() {
       const [g, w, h] = ctx2d($("thSig")), P = 34;
-      axes(g, w, h, P, "s", "");
-      const X = s => P + (s + 6) / 12 * (w - P - 10), Y = v => h - P - v / 3 * (h - P - 10);
-      const curve = (f, col, dash) => { g.strokeStyle = col; g.lineWidth = 3; g.setLineDash(dash || []); g.beginPath(); for (let i = 0; i <= 120; i++) { const s = -6 + i / 10; const v = Math.min(f(s), 3); i ? g.lineTo(X(s), Y(v)) : g.moveTo(X(s), Y(v)); } g.stroke(); g.setLineDash([]); };
-      const sig = s => 1 / (1 + Math.exp(-s));
-      curve(sig, INK);
-      curve(s => -Math.log(sig(s)), RED, [7, 5]);
-      curve(s => -Math.log(1 - sig(s)), BLUE, [7, 5]);
-      g.font = "700 14px Pretendard";
-      g.fillStyle = INK; g.fillText("σ(s)", X(3.6), Y(1.18));
-      g.fillStyle = RED; g.fillText("L (정답 봇)", X(-5.6), Y(2.6));
-      g.fillStyle = BLUE; g.fillText("L (정답 사람)", X(2.2), Y(2.6));
+      axes(g, w, h, P, "s", "L");
+      const X = v => P + (v + 3) / 6 * (w - P - 10), Y = v => h - P - v / 16 * (h - P - 10);
+      [[1, RED, "정답 봇 (y = 1)"], [-1, BLUE, "정답 사람 (y = −1)"]].forEach(([y, col, name], k) => {
+        g.strokeStyle = col; g.lineWidth = 3; g.beginPath();
+        for (let i = 0; i <= 60; i++) { const v = -3 + i / 10; const L = (y - v) ** 2; i ? g.lineTo(X(v), Y(L)) : g.moveTo(X(v), Y(L)); }
+        g.stroke();
+        g.fillStyle = col; g.font = "700 14px Pretendard"; g.fillText(name, k ? X(1.1) : X(-2.9), Y(14));
+      });
       g.strokeStyle = "#e3e6ea"; g.lineWidth = 1; g.beginPath(); g.moveTo(X(0), 6); g.lineTo(X(0), h - P); g.stroke();
     },
   };

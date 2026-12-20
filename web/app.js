@@ -261,7 +261,7 @@
     const p = mean(recent);
     $("prob").textContent = Math.round(p * 100);
     $("meterMark").style.left = (p * 100).toFixed(1) + "%";
-    $("readLabel").textContent = recent.length < 10 ? `${recent.length}번 평균 봇 확률` : "최근 10번 평균 봇 확률";
+    $("readLabel").textContent = recent.length < 10 ? `${recent.length}번 평균 봇 점수` : "최근 10번 평균 봇 점수";
 
     const last = scored[scored.length - 1];
     const parts = last.sc.parts, big = Math.max(1, ...parts.map(Math.abs));

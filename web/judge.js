@@ -96,7 +96,7 @@
   function score(f, m = root.MODEL) {
     const parts = m.feats.map((k, i) => m.w[i] * (f[k] - m.mu[i]) / m.sd[i]);
     const s = parts.reduce((a, b) => a + b, m.b);
-    return { s, p: 1 / (1 + Math.exp(-s)), parts };
+    return { s, p: Math.min(1, Math.max(0, (s + 1) / 2)), parts };
   }
 
   // ---- bots ----

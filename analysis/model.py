@@ -2,11 +2,10 @@ import numpy as np
 
 
 class Perceptron:
-    """s = w·x + b,  bot if s >= 0.
-    Weights are found with gradient descent on the log-loss of sigmoid(s),
-    then the hard threshold is used for the actual decision."""
+    """s = w·z + b, bot if s >= 0.
+    정답은 봇 +1, 사람 -1. 손실은 오차 제곱의 평균, 경사하강법으로 w, b를 찾는다."""
 
-    def __init__(self, lr=0.3, epochs=400):
+    def __init__(self, lr=0.1, epochs=400):
         self.lr, self.epochs = lr, epochs
 
     def fit(self, X, y):
@@ -14,14 +13,14 @@ class Perceptron:
         Z = (X - self.mu) / self.sd
         self.w, self.b = np.zeros(Z.shape[1]), 0.0
         self.loss = []
-        n = len(y)
+        t = np.where(y == 1, 1.0, -1.0)
+        wt = np.where(y == 1, 0.5 / max((y == 1).sum(), 1), 0.5 / max((y == 0).sum(), 1))
         for _ in range(self.epochs):
-            p = 1 / (1 + np.exp(-(Z @ self.w + self.b)))
-            p = np.clip(p, 1e-9, 1 - 1e-9)
-            self.loss.append(float(-(y * np.log(p) + (1 - y) * np.log(1 - p)).mean()))
-            g = p - y
-            self.w -= self.lr * (Z.T @ g) / n
-            self.b -= self.lr * g.mean()
+            err = Z @ self.w + self.b - t
+            self.loss.append(float((wt * err ** 2).sum()))
+            g = 2 * err * wt
+            self.w -= self.lr * (Z.T @ g)
+            self.b -= self.lr * g.sum()
         return self
 
     def score(self, X):
