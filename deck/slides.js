@@ -511,6 +511,107 @@
     hooks["s-race"] = { enter() { chart(); }, space() { if (!res.length && D.human.length) { run(); return true; } return false; } };
   }
 
+
+  // ---------- theory ----------
+  document.querySelectorAll(".tex").forEach(el => {
+    try { katex.render(el.textContent, el, { displayMode: el.classList.contains("d"), throwOnError: false }); } catch (e) {}
+  });
+
+  function axes(g, w, h, P, xl, yl) {
+    g.strokeStyle = "#c9cdd3"; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(P, 8); g.lineTo(P, h - P); g.lineTo(w - 8, h - P); g.stroke();
+    g.fillStyle = MUTED; g.font = "14px Pretendard";
+    g.fillText(xl, w - 8 - g.measureText(xl).width, h - P + 22);
+    g.save(); g.translate(P - 12, 10 + g.measureText(yl).width); g.rotate(-Math.PI / 2); g.fillText(yl, 0, 0); g.restore();
+  }
+
+  hooks["s-model"] = {
+    enter() {
+      {
+        const [g, w, h] = ctx2d($("thFitts")), P = 40;
+        axes(g, w, h, P, "난이도 ID", "이동 시간");
+        const pts = D.human.map(t => [Math.log2(t.f.dist / (2 * t.target.r) + 1), t.f.dur]);
+        const [a, b] = D.human.length >= 8 ? Deck.fitFitts() : D.fitts;
+        const xmax = 5, ymax = Math.max(a + b * xmax, ...pts.map(p => p[1])) * 1.1;
+        const X = v => P + v / xmax * (w - P - 12), Y = v => h - P - v / ymax * (h - P - 12);
+        g.fillStyle = BLUE; g.globalAlpha = 0.5;
+        pts.forEach(([x, y]) => { g.beginPath(); g.arc(X(x), Y(y), 4, 0, 7); g.fill(); });
+        g.globalAlpha = 1; g.strokeStyle = INK; g.lineWidth = 3;
+        g.beginPath(); g.moveTo(X(0), Y(a)); g.lineTo(X(xmax), Y(a + b * xmax)); g.stroke();
+        g.fillStyle = INK; g.font = "700 16px Pretendard";
+        g.fillText(`MT = ${Math.round(a)} + ${Math.round(b)}·ID` + (pts.length ? `  (사람 ${pts.length}개)` : "  (기록 전 기본값)"), P + 12, 24);
+      }
+      {
+        const [g, w, h] = ctx2d($("thJerk")), P = 40;
+        axes(g, w, h, P, "u (시간 비율)", "");
+        const X = u => P + u * (w - P - 12), Y = v => h - P - v * (h - P - 16);
+        const curve = (f, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); for (let i = 0; i <= 100; i++) { const u = i / 100; i ? g.lineTo(X(u), Y(f(u))) : g.moveTo(X(u), Y(f(u))); } g.stroke(); };
+        curve(u => 10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5, INK, 3);
+        curve(u => (30 * u ** 2 - 60 * u ** 3 + 30 * u ** 4) / 1.875, RED, 3);
+        g.font = "700 15px Pretendard";
+        g.fillStyle = INK; g.fillText("위치 x(u)", X(0.72), Y(0.97));
+        g.fillStyle = RED; g.fillText("속도 v(u) · 종 모양", X(0.03), Y(0.78));
+      }
+    },
+  };
+
+  hooks["s-perc"] = {
+    enter() {
+      const svg = $("thNeuron");
+      let o = "";
+      const ys = [30, 85, 140, 195, 250];
+      MOVE.forEach((k, i) => {
+        o += `<line x1="150" y1="${ys[i]}" x2="372" y2="140" stroke="${i % 2 ? BLUE : RED}" stroke-width="${2 + (i % 3)}" opacity=".7"/>`;
+        o += `<text x="${150 + (372 - 150) * 0.38}" y="${ys[i] + (140 - ys[i]) * 0.38 - 6}" font-size="19" text-anchor="middle" font-style="italic" fill="${i % 2 ? BLUE : RED}" font-weight="700">w${"₁₂₃₄₅"[i]}</text>`;
+        o += `<circle cx="128" cy="${ys[i]}" r="22" fill="#fff" stroke="${INK}" stroke-width="2"/><text x="128" y="${ys[i] + 7}" font-size="20" text-anchor="middle" font-style="italic">x${"₁₂₃₄₅"[i]}</text>`;
+        o += `<text x="96" y="${ys[i] + 6}" font-size="18" text-anchor="end" fill="${MUTED}">${NAMES[k]}</text>`;
+      });
+      o += `<line x1="372" y1="40" x2="372" y2="110" stroke="${MUTED}" stroke-width="2"/><text x="372" y="30" font-size="18" text-anchor="middle" fill="${MUTED}">+ b</text>`;
+      o += `<circle cx="390" cy="140" r="34" fill="${INK}"/><text x="390" y="150" font-size="30" text-anchor="middle" fill="#fff">Σ</text>`;
+      o += `<line x1="424" y1="140" x2="470" y2="140" stroke="${INK}" stroke-width="2.5"/>`;
+      o += `<rect x="470" y="104" width="76" height="72" rx="10" fill="#fff" stroke="${INK}" stroke-width="2"/><path d="M480 160 H508 V120 H536" fill="none" stroke="${INK}" stroke-width="3"/>`;
+      o += `<line x1="546" y1="140" x2="600" y2="140" stroke="${INK}" stroke-width="2.5"/><path d="M598 133 L612 140 L598 147Z" fill="${INK}"/>`;
+      o += `<text x="508" y="200" font-size="17" text-anchor="middle" fill="${MUTED}">계단 함수</text><text x="600" y="120" font-size="17" text-anchor="middle" font-weight="800">y</text>`;
+      svg.innerHTML = o;
+
+      const [g, w, h] = ctx2d($("thBound")), r = Judge.rand(4);
+      for (let i = 0; i < 60; i++) {
+        const blue = i % 2 === 0, cx = blue ? 0.32 : 0.68, cy = blue ? 0.66 : 0.32;
+        g.fillStyle = blue ? BLUE : RED; g.globalAlpha = 0.6;
+        g.beginPath(); g.arc((cx + r.gauss(0, 0.1)) * w, (cy + r.gauss(0, 0.1)) * h, 5, 0, 7); g.fill();
+      }
+      g.globalAlpha = 1; g.strokeStyle = INK; g.lineWidth = 3.5;
+      g.beginPath(); g.moveTo(w * 0.12, h * 0.02); g.lineTo(w * 0.88, h * 0.98); g.stroke();
+      g.font = "700 15px Pretendard"; g.fillStyle = BLUE; g.fillText("s < 0 · 사람", 14, h - 14);
+      g.fillStyle = RED; g.fillText("s ≥ 0 · 봇", w - 100, 22);
+      g.fillStyle = MUTED; g.font = "13px Pretendard"; g.fillText("개념도", w - 50, h - 10);
+    },
+  };
+
+  hooks["s-learn"] = {
+    enter() {
+      const [g, w, h] = ctx2d($("thSig")), P = 34;
+      axes(g, w, h, P, "s", "");
+      const X = s => P + (s + 6) / 12 * (w - P - 10), Y = v => h - P - v / 3 * (h - P - 10);
+      const curve = (f, col, dash) => { g.strokeStyle = col; g.lineWidth = 3; g.setLineDash(dash || []); g.beginPath(); for (let i = 0; i <= 120; i++) { const s = -6 + i / 10; const v = Math.min(f(s), 3); i ? g.lineTo(X(s), Y(v)) : g.moveTo(X(s), Y(v)); } g.stroke(); g.setLineDash([]); };
+      const sig = s => 1 / (1 + Math.exp(-s));
+      curve(sig, INK);
+      curve(s => -Math.log(sig(s)), RED, [7, 5]);
+      curve(s => -Math.log(1 - sig(s)), BLUE, [7, 5]);
+      g.font = "700 14px Pretendard";
+      g.fillStyle = INK; g.fillText("σ(s)", X(3.6), Y(1.18));
+      g.fillStyle = RED; g.fillText("L (정답 봇)", X(-5.6), Y(2.6));
+      g.fillStyle = BLUE; g.fillText("L (정답 사람)", X(2.2), Y(2.6));
+      g.strokeStyle = "#e3e6ea"; g.lineWidth = 1; g.beginPath(); g.moveTo(X(0), 6); g.lineTo(X(0), h - P); g.stroke();
+    },
+  };
+
+  hooks["s-metric"] = {
+    enter() {
+      $("metricLive").textContent = T.cm ? `오늘 결과 · TP ${T.cm.tp} FP ${T.cm.fp} FN ${T.cm.fn} TN ${T.cm.tn} → 정밀도 ${pct(T.cm.precision)}, 재현율 ${pct(T.cm.recall)}` : "";
+    },
+  };
+
   // ---------- 11. end ----------
   hooks["s-end"] = {
     enter() {
