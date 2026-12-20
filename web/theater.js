@@ -22,7 +22,8 @@
 
   let el, renderer, scene, cam, raf = 0;
   let E = null, M = null, objs = null, labels = [];
-  let t = 0, playing = false, last = 0, onEnd = null;
+  let t = 0, playing = false, last = 0, onEnd = null, stopAt = null;
+  const BEATS = [2.9, 6, 7.4, 8.8, 10.2, 11.6, 13.2, 16.6, 17.6, 18.45, 19.4, 20.35, 21.3, 22.25, 23.2, 24.2, 25.2, 27.7, END];
 
   // ---------- setup ----------
   function init(stage) {
@@ -257,28 +258,28 @@
     const box = el.querySelector(".chips");
     const f = E.f;
     const say = {
-      eff: "직선 거리 ÷ 실제로 지나간 길이. 1이면 자로 잰 듯한 직선",
-      peak: "가장 빨랐던 순간이 전체 이동의 어디쯤인지",
-      subs: "속도가 올랐다 내렸다 한 봉우리 수. 사람은 표적 앞에서 다시 맞춘다",
-      wobble: "10 ms마다 진행 방향이 바뀐 각도의 흔들림",
-      jerk: "가속도가 얼마나 덜컹거리며 바뀌는지",
+      eff: "직선 거리 ÷ 실제 이동 거리 (1 = 직선)",
+      peak: "최고속도가 나온 시점 (0~1)",
+      subs: "속도 봉우리 수",
+      wobble: "10 ms 간격 진행 방향 변화의 표준편차",
+      jerk: "가속도 변화의 크기",
     };
     box.innerHTML = M.feats.map((k, i) => `<div class="chip" data-i="${i}"><small>x${SUB[i]} ${NAMES[k]}</small><b>${f[k].toFixed(DIG[k])}${UNIT[k]}</b><p>${say[k]}</p></div>`).join("");
   }
 
   // ---------- timeline ----------
   const CAPTIONS = [
-    [0, 2.9, "마우스는 1초에 수십 번 자기 위치를 남긴다. 점 하나 = (시간, x, y)."],
-    [2.9, 6, "시간을 위로 세워 보면 — 점이 듬성듬성한 곳이 빠르게 움직인 구간이다."],
-    [6, 7.4, "특징 ① 경로 효율: 노란 직선과 실제 궤적의 길이를 비교한다."],
-    [7.4, 8.8, "특징 ② 속도를 기둥으로 세웠다. 노란 기둥이 최고속도, 그 위치가 '최고속도 시점'."],
-    [8.8, 10.2, "특징 ③ 속도 봉우리 수 = 보정 횟수. 봇은 대개 한 번에 끝낸다."],
-    [10.2, 11.6, "특징 ④ 화살표가 진행 방향. 사람 손은 미세하게 계속 흔들린다."],
-    [11.6, 13.2, "특징 ⑤ 저크: 가속도가 갑자기 바뀔수록 크다. 기계적인 움직임은 매끄럽다."],
-    [13.2, 16.6, "단위가 다른 다섯 값을 같은 잣대로: z = (x − 평균) ÷ 표준편차."],
-    [16.6, 17.6, "선의 굵기가 가중치 w. 빨강은 '봇' 쪽으로, 파랑은 '사람' 쪽으로 미는 선."],
-    [17.6, 23.6, "입력 z에 가중치 w를 곱해 Σ에 하나씩 더한다: s = w₁z₁ + w₂z₂ + … + b"],
-    [23.6, 26.6, "이제 s 하나로 결정한다. 계단 함수: s ≥ 0 이면 1, 아니면 0."],
+    [0, 2.9, "입력: 마우스 위치 기록 · 점 하나 = (시간, x, y)"],
+    [2.9, 6, "시간 축을 세로로 · 점 간격이 넓은 구간 = 빠른 이동"],
+    [6, 7.4, "x₁ 경로 효율 = 직선 거리 ÷ 실제 이동 거리"],
+    [7.4, 8.8, "x₂ 최고속도 시점: 속도 기둥 중 최댓값(노랑)의 위치"],
+    [8.8, 10.2, "x₃ 보정 횟수 = 속도 봉우리 수"],
+    [10.2, 11.6, "x₄ 방향 떨림 = 진행 방향 변화의 표준편차"],
+    [11.6, 13.2, "x₅ log 저크 = 가속도 변화의 크기"],
+    [13.2, 16.6, "표준화 z = (x − 평균) ÷ 표준편차"],
+    [16.6, 17.6, "선 굵기 = |w| · 빨강 w > 0 (봇 쪽) · 파랑 w < 0 (사람 쪽)"],
+    [17.6, 23.6, "가중합 s = w₁z₁ + w₂z₂ + … + w₅z₅ + b"],
+    [23.6, 26.6, "계단 함수: s ≥ 0 → 1(봇), s < 0 → 0(사람)"],
     [26.6, END + 1, ""],
   ];
 
@@ -489,10 +490,11 @@
   function frame(now) {
     raf = 0;
     if (!playing) return;
-    t = Math.min(END, t + Math.min((now - last) / 1000, 0.05));
+    t = Math.min(stopAt ?? END, t + Math.min((now - last) / 1000, 0.05));
     last = now;
     render(t);
     if (onTick) onTick(t);
+    if (stopAt !== null && t >= stopAt) { playing = false; stopAt = null; if (onEnd) onEnd(); return; }
     if (t >= END) { playing = false; if (onEnd) onEnd(); return; }
     raf = requestAnimationFrame(frame);
   }
@@ -505,19 +507,28 @@
     last = performance.now();
     if (!raf) raf = requestAnimationFrame(frame);
   }
-  function pause() { playing = false; }
+  function pause() { playing = false; stopAt = null; }
+  function step() {
+    if (!E) return false;
+    if (t >= END - 0.01) return false;
+    stopAt = BEATS.find(b => b > t + 0.05) ?? END;
+    playing = true;
+    last = performance.now();
+    if (!raf) raf = requestAnimationFrame(frame);
+    return true;
+  }
   function seek(x) { t = clamp(x, 0, END); if (E) render(t); if (onTick) onTick(t); }
 
   function verdict(entry) {
     const bot = entry.sc.s >= 0;
-    return `<b class="${bot ? "r" : "b"}">${bot ? "봇" : "사람"}</b><span>s = ${sgn(entry.sc.s)} ${bot ? "≥" : "<"} 0 &nbsp;→&nbsp; 출력 ${bot ? 1 : 0}</span><small>시그모이드로 바꾸면 봇일 확률 ${Math.round(entry.sc.p * 100)}%</small>`;
+    return `<b class="${bot ? "r" : "b"}">${bot ? "봇" : "사람"}</b><span>s = ${sgn(entry.sc.s)} ${bot ? "≥" : "<"} 0 &nbsp;→&nbsp; 출력 ${bot ? 1 : 0}</span><small>시그모이드 σ(s) = 봇 확률 ${Math.round(entry.sc.p * 100)}%</small>`;
   }
 
   root.Theater = {
     END, CHAPTERS,
     init,
     load(entry, model) { pause(); build(entry, model); el.querySelector(".verdict").innerHTML = verdict(entry); },
-    play, pause, seek, resize,
+    play, pause, seek, resize, step, BEATS,
     get time() { return t; }, get playing() { return playing; },
     set onTick(fn) { onTick = fn; }, set onEnd(fn) { onEnd = fn; },
   };
