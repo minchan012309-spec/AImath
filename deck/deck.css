@@ -640,3 +640,13 @@ body.editing .slide.on .a, body.editing .bx { animation: none !important; opacit
 .rc h3 { font-size: 50px; }
 .rc .rd { font-size: 23px; word-break: keep-all; }
 .rc ul { gap: 18px; }
+
+.roles { grid-template-columns: repeat(5, 1fr); gap: 18px; }
+.rc { padding: 30px 24px; }
+.rc h3 { font-size: 42px; }
+.rc .rd { font-size: 20px; }
+.rc li { font-size: 19px; }
+.rc .lt { font-size: 104px; }
+.rc .rt { font-size: 15px; }
+.rc.ai { background: #f7f8fa; border-style: dashed; }
+.rc.ai .lt { color: #e9ebef; }
