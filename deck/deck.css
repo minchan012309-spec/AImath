@@ -650,3 +650,12 @@ body.editing .slide.on .a, body.editing .bx { animation: none !important; opacit
 .rc .rt { font-size: 15px; }
 .rc.ai { background: #f7f8fa; border-style: dashed; }
 .rc.ai .lt { color: #e9ebef; }
+
+/* 하나씩 재생: 지금 그림만 또렷하게 */
+.mv figure, .bots2 figure { transition: opacity .45s, transform .55s cubic-bezier(.2,.8,.2,1), filter .45s, box-shadow .45s; }
+.mv figure.dim, .bots2 figure.dim { opacity: .28; filter: grayscale(.7); transform: scale(.96); }
+.mv figure.dim.done { opacity: .45; }
+.mv figure.focus, .bots2 figure.focus { opacity: 1; transform: scale(1.07); z-index: 2; position: relative; }
+.mv figure.focus canvas { box-shadow: 0 30px 70px -30px rgba(21,23,26,.45); }
+.bots2 figure.focus { box-shadow: 0 30px 70px -30px rgba(21,23,26,.4); background: #fff; }
+.mv figure.focus figcaption b { color: var(--blue); }

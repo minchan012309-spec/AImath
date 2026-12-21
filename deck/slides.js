@@ -31,8 +31,8 @@
     hooks[prev.id]?.leave?.();
     const fwd = i > cur;
     next.querySelectorAll(".bx").forEach(b => b.classList.toggle("in", !fwd && !instant ? true : false));
-    if (!instant && document.startViewTransition) document.startViewTransition(swap).finished.then(() => hooks[next.id]?.enter?.());
-    else { swap(); hooks[next.id]?.enter?.(); }
+    if (!instant && document.startViewTransition) document.startViewTransition(swap).finished.then(() => hooks[next.id]?.enter?.(!fwd));
+    else { swap(); hooks[next.id]?.enter?.(!fwd); }
   }
 
   function next() {
@@ -436,40 +436,51 @@
       g.stroke();
     }
     const lab = (g, t, x, y, col) => { g.fillStyle = col; g.font = "700 14px Pretendard"; g.fillText(t, x, y); };
+    // 한 번 누를 때마다 하나씩: 지금 재생 중인 그림만 크게 보이고 나머지는 흐리게
+    let k = 0, draws = [];
+    const focus = () => document.querySelectorAll("#s-moving .mv figure").forEach((f, i) => { f.classList.toggle("focus", i === k); f.classList.toggle("dim", i !== k); f.classList.toggle("done", i < k); });
     hooks["s-moving"] = {
-      enter() {
+      enter(back) {
         const P = examplePair();
         if (!P) return;
         $("mvNote").innerHTML = `<span class="hb">사람 · ${P.H.label}</span> <span class="rb">같은 표적을 맞힌 봇</span>`;
-        const t0 = performance.now();
-        cancelAnimationFrame(raf);
-        const loop = now => {
-          const el = ((now - t0) * 0.7) % 3600;
+        draws = [
           // 1. 떨림: 경로 일부 확대
-          both($("mv1"), P.H, P.B, (g, w, h, A, B) => {
+          el => both($("mv1"), P.H, P.B, (g, w, h, A, B) => {
             pathIn(g, w, h, A, [0, 0, w, h / 2], BLUE, el, 2.6); pathIn(g, w, h, B, [0, h / 2, w, h / 2], RED, el, 2.6);
             lab(g, `사람 · 떨림 ${A.f.wobble.toFixed(1)}°`, 10, 20, BLUE); lab(g, `봇 · 떨림 ${B.f.wobble.toFixed(1)}°`, 10, h / 2 + 20, RED);
-          });
+          }),
           // 2. 보정 횟수: 속도 봉우리
-          both($("mv2"), P.H, P.B, (g, w, h, A, B) => {
+          el => both($("mv2"), P.H, P.B, (g, w, h, A, B) => {
             speedIn(g, A, [0, 10, w, h / 2 - 10], BLUE); speedIn(g, B, [0, h / 2 + 10, w, h / 2 - 10], RED);
             lab(g, `사람 · 봉우리 ${A.f.subs}개`, 10, 20, BLUE); lab(g, `봇 · 봉우리 ${B.f.subs}개`, 10, h / 2 + 20, RED);
-          });
+          }),
           // 3. 속도 변화: 사람 vs 직선 스냅(등속)
-          both($("mv3"), P.H, P.S, (g, w, h, A, B) => {
+          el => both($("mv3"), P.H, P.S, (g, w, h, A, B) => {
             speedIn(g, A, [0, 10, w, h / 2 - 10], BLUE); speedIn(g, B, [0, h / 2 + 10, w, h / 2 - 10], RED);
             lab(g, "사람 · 가속 후 감속", 10, 20, BLUE); lab(g, "직선 스냅 봇 · 등속", 10, h / 2 + 20, RED);
-          });
+          }),
           // 4. 경로 효율
-          both($("mv4"), P.H, P.S, (g, w, h, A, B) => {
-            const [X, Y] = pathIn(g, w, h, A, [0, 0, w, h], BLUE, Infinity, 2.6);
+          el => both($("mv4"), P.H, P.S, (g, w, h, A, B) => {
+            pathIn(g, w, h, A, [0, 0, w, h], BLUE, Infinity, 2.6);
             pathIn(g, w, h, B, [0, 0, w, h], RED, el, 2.6);
             lab(g, `사람 ${A.f.eff.toFixed(3)}`, 10, 20, BLUE); lab(g, `봇 ${B.f.eff.toFixed(3)}`, 10, 40, RED);
-          });
+          }),
+        ];
+        k = back ? 3 : 0;
+        draws.forEach((d, i) => { if (i < k) d(Infinity); });
+        focus();
+        let t0 = performance.now(), kk = k;
+        cancelAnimationFrame(raf);
+        const loop = now => {
+          if (kk !== k) { kk = k; t0 = now; }
+          draws[k](((now - t0) * 0.7) % 3600);
           raf = requestAnimationFrame(loop);
         };
         raf = requestAnimationFrame(loop);
       },
+      space() { if (draws.length && k < 3) { draws[k](Infinity); k++; focus(); return true; } return false; },
+      back() { if (k > 0) { k--; focus(); return true; } return false; },
       leave() { cancelAnimationFrame(raf); },
     };
   }
@@ -477,23 +488,32 @@
   // ---------- bots table: animated paths ----------
   {
     let raf = 0;
+    let k = 0, list = [];
+    const focus = () => document.querySelectorAll("#s-bots .bots2 figure").forEach((f, i) => { f.classList.toggle("focus", i === k); f.classList.toggle("dim", i !== k); });
+    const drawOne = (i, el) => { const e = list[i]; if (e) drawPath($("ba" + i), e.pts, e.target, i === 3 ? BLUE : RED, el, 22); };
     hooks["s-bots"] = {
-      enter() {
+      enter(back) {
         const H = humanExample();
         const tg = H ? H.target : { x: 760, y: 180, r: 26 }, start = H ? [H.pts[0][1], H.pts[0][2]] : [220, 430];
         const m = { fitts: D.fitts, dt: D.pool.length ? D.pool : MODEL.dt };
         const rng = Judge.rand(12);
-        const list = ["line", "decay", "mimic"].map(k => { const pts = Judge.botMove(start, [tg.x, tg.y, tg.r], k, rng, k === "mimic" ? 2 : 0, m); return { pts, target: tg }; });
+        list = ["line", "decay", "mimic"].map(k => { const pts = Judge.botMove(start, [tg.x, tg.y, tg.r], k, rng, k === "mimic" ? 2 : 0, m); return { pts, target: tg }; });
         list.push(H ? { pts: H.pts, target: H.target } : null);
         $("ba3c").textContent = H ? `사람 (${H.label})` : "사람 (기록 없음)";
-        const t0 = performance.now();
+        k = back ? 3 : 0;
+        for (let i = 0; i < k; i++) drawOne(i, 1e9);
+        focus();
+        let t0 = performance.now(), kk = k;
         cancelAnimationFrame(raf);
         const loop = now => {
-          list.forEach((e, i) => { if (e) drawPath($("ba" + i), e.pts, e.target, i === 3 ? BLUE : RED, ((now - t0) * 0.7) % 3000, 22); });
+          if (kk !== k) { kk = k; t0 = now; }
+          drawOne(k, ((now - t0) * 0.7) % 3000);
           raf = requestAnimationFrame(loop);
         };
         raf = requestAnimationFrame(loop);
       },
+      space() { if (k < 3) { drawOne(k, 1e9); k++; focus(); return true; } return false; },
+      back() { if (k > 0) { k--; focus(); return true; } return false; },
       leave() { cancelAnimationFrame(raf); },
     };
   }
