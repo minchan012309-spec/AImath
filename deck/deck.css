@@ -605,3 +605,13 @@ mark { background: linear-gradient(transparent 62%, rgba(255,210,63,.75) 62%); c
 /* 게임 중에는 HUD가 포인터를 가로채지 않게 */
 .fps > *:not(canvas):not(.fpsctl):not(.ban) { pointer-events: none; }
 .fps .fpsctl, .fps .fpsctl * { pointer-events: auto; }
+
+/* 글자 수정 모드 */
+.editbar { position: fixed; left: 50%; top: 14px; transform: translate(-50%, -140%); z-index: 9999; display: flex; align-items: center; gap: 14px; padding: 10px 14px 10px 20px; border-radius: 14px; background: #15171a; color: #fff; font: 500 15px Pretendard, sans-serif; box-shadow: 0 12px 40px rgba(0,0,0,.25); transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+.editbar span { color: #a6adb8; }
+.editbar button { padding: 8px 14px; border-radius: 9px; border: 0; background: #2f7bff; color: #fff; font: 600 14px Pretendard, sans-serif; }
+.editbar button[data-a="reset"] { background: #3a3f48; }
+body.editing .editbar { transform: translate(-50%, 0); }
+body.editing [contenteditable="true"] { outline: 1.5px dashed rgba(47,123,255,.55); outline-offset: 4px; border-radius: 4px; cursor: text; }
+body.editing [contenteditable="true"]:focus { outline: 2px solid #2f7bff; background: rgba(47,123,255,.06); }
+body.editing .slide.on .a, body.editing .bx { animation: none !important; opacity: 1 !important; transform: none !important; }
