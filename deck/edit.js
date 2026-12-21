@@ -1,6 +1,6 @@
 // 글자 수정 모드: E 키로 켜고 끔. 고친 내용은 이 브라우저에 저장되고, '파일로 저장'을 누르면 고친 index.html을 받음
 (() => {
-  const KEY = "deck.edits";
+  const KEY = "deck.edits.v2";   // 슬라이드 id 기준으로 저장 → 슬라이드 순서가 바뀌어도 그대로 유지
   const SKIP = ".tex, .katex, pre, .code, button, svg, canvas, script, kbd, .noGL, .fps, #stage";
   const pristine = document.documentElement.cloneNode(true);
 
@@ -16,10 +16,12 @@
     });
     return out;
   }
-  const live = candidates(document), base = candidates(pristine);
+  // 각 글자 칸의 이름 = 슬라이드 id + 그 슬라이드 안에서의 순서
+  const keysOf = list => { const n = {}; return list.map(el => { const id = el.closest(".slide").id; n[id] = (n[id] || 0) + 1; return id + ":" + n[id]; }); };
+  const live = candidates(document), base = candidates(pristine), K = keysOf(live);
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
-  for (const k in saved) if (live[k]) live[k].innerHTML = saved[k];
+  K.forEach((k, i) => { if (k in saved) live[i].innerHTML = saved[k]; });
 
   let on = false;
   const bar = document.createElement("div");
@@ -35,7 +37,7 @@
   }
   function store() {
     const out = {};
-    live.forEach((el, i) => { if (el.innerHTML !== base[i].innerHTML) out[i] = el.innerHTML; });
+    live.forEach((el, i) => { if (el.innerHTML !== base[i].innerHTML) out[K[i]] = el.innerHTML; });
     try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) {}
   }
   document.addEventListener("input", e => { if (on && e.target.isContentEditable) store(); });
