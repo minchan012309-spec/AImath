@@ -615,3 +615,28 @@ body.editing .editbar { transform: translate(-50%, 0); }
 body.editing [contenteditable="true"] { outline: 1.5px dashed rgba(47,123,255,.55); outline-offset: 4px; border-radius: 4px; cursor: text; }
 body.editing [contenteditable="true"]:focus { outline: 2px solid #2f7bff; background: rgba(47,123,255,.06); }
 body.editing .slide.on .a, body.editing .bx { animation: none !important; opacity: 1 !important; transform: none !important; }
+
+/* 표지 이름 */
+.slide.dark .team { display: flex; gap: 26px; margin: 46px 0 0; font: 500 22px Pretendard, sans-serif; color: #d7dbe2; }
+.slide.dark .team span + span::before { content: ""; display: inline-block; width: 1px; height: 16px; background: #4a505b; margin-right: 26px; vertical-align: -2px; }
+
+/* 역할 분담 */
+.roles { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; align-items: stretch; margin: 30px 0 10px; }
+.rc { position: relative; border: 1.5px solid var(--line); border-radius: 22px; padding: 34px 30px; overflow: hidden; }
+.rc .lt { position: absolute; right: 22px; top: 6px; font: 700 120px/1 var(--title); color: #f1f3f6; z-index: 0; }
+.rc > *:not(.lt) { position: relative; z-index: 1; }
+.rc .rt { margin: 0; font: 600 17px Pretendard, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--blue); }
+.rc h3 { font: 700 44px var(--title); margin: 18px 0 6px; }
+.rc .rd { margin: 0 0 26px; font: 500 21px var(--title); color: var(--muted); }
+.rc ul { list-style: none; margin: 0; padding: 22px 0 0; border-top: 1.5px solid var(--line); display: grid; gap: 14px; }
+.rc li { font-size: 20px; line-height: 1.45; padding-left: 18px; position: relative; }
+.rc li::before { content: ""; position: absolute; left: 0; top: .62em; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.rc.me { border-color: var(--blue); box-shadow: 0 24px 60px -34px rgba(30,107,255,.6); }
+.rc.me li::before { background: var(--blue); }
+.editbar { transform: translate(-50%, -220%); }
+.roles { align-items: center; }
+.rc { min-height: 470px; display: flex; flex-direction: column; }
+.rc li { font-size: 22px; word-break: keep-all; }
+.rc h3 { font-size: 50px; }
+.rc .rd { font-size: 23px; word-break: keep-all; }
+.rc ul { gap: 18px; }
