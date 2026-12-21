@@ -54,8 +54,10 @@
       this.fx = [];
       this.world();
       this.gun();
-      this.cv.addEventListener("pointermove", e => this.pmove(e));
-      this.cv.addEventListener("pointerdown", e => this.pdown(e));
+      // 화면 위 패널(점수판·AIM GUARD 등)에 포인터가 있어도 조준이 끊기지 않게 게임 영역 전체에서 받음
+      const root = this.cv.parentNode;
+      root.addEventListener("pointermove", e => this.pmove(e));
+      root.addEventListener("pointerdown", e => { if (!e.target.closest("button, .ban")) this.pdown(e); });
       new ResizeObserver(() => this.size()).observe(this.cv);
       this.size();
       const loop = now => { requestAnimationFrame(loop); this.tick(now); };

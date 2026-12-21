@@ -601,3 +601,7 @@ mark { background: linear-gradient(transparent 62%, rgba(255,210,63,.75) 62%); c
 #thNeuron circle[r="34"] { animation: beat 1.8s ease-in-out infinite; transform-origin: 390px 140px; }
 @keyframes flow { to { stroke-dashoffset: -32; } }
 @keyframes beat { 50% { transform: scale(1.08); } }
+
+/* 게임 중에는 HUD가 포인터를 가로채지 않게 */
+.fps > *:not(canvas):not(.fpsctl):not(.ban) { pointer-events: none; }
+.fps .fpsctl, .fps .fpsctl * { pointer-events: auto; }
