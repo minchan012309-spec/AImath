@@ -659,3 +659,15 @@ body.editing .slide.on .a, body.editing .bx { animation: none !important; opacit
 .mv figure.focus canvas { box-shadow: 0 30px 70px -30px rgba(21,23,26,.45); }
 .bots2 figure.focus { box-shadow: 0 30px 70px -30px rgba(21,23,26,.4); background: #fff; }
 .mv figure.focus figcaption b { color: var(--blue); }
+
+/* 박스가 바뀔 때 애니메이션: 등장 애니메이션이 끝나면 transform을 놓아줌 */
+.slide.on .mv figure.a, .slide.on .bots2 figure.a { animation-fill-mode: backwards; }
+.mv figure, .bots2 figure { transition: opacity .5s, transform .65s cubic-bezier(.25,1.4,.5,1), filter .5s, box-shadow .5s; }
+.slide.on .mv figure.focus, .slide.on .bots2 figure.focus { animation: focusIn .7s cubic-bezier(.25,1.5,.5,1) backwards; }
+@keyframes focusIn { 0% { transform: scale(.9) translateY(18px); opacity: .3; filter: grayscale(.7); } }
+.mv figure.focus figcaption b, .bots2 figure.focus figcaption { animation: capIn .5s .15s cubic-bezier(.2,.8,.2,1) backwards; }
+@keyframes capIn { from { opacity: 0; transform: translateY(10px); } }
+.mv figure.focus::after, .bots2 figure.focus::after { content: ""; position: absolute; left: 10%; right: 10%; bottom: -14px; height: 4px; border-radius: 4px; background: var(--blue); animation: bar .6s .1s cubic-bezier(.2,.8,.2,1) backwards; }
+.bots2 figure.focus::after { background: var(--red); }
+.bots2 figure.hu.focus::after { background: var(--blue); }
+@keyframes bar { from { transform: scaleX(0); } }
