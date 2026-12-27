@@ -267,7 +267,7 @@
       $("pipeCnt").textContent = `양성 ${pos} · 경계 ${hold}`;
       const V = $("pipeV");
       const verdict = pos >= 4 ? "차단" : k >= 6 ? (pos + hold >= 3 ? "보류" : "정상") : "검사 중";
-      if (V.textContent !== verdict) { V.textContent = verdict; V.className = "vbadge " + ({ 차단: "ban", 보류: "hold", 정상: "ok" }[verdict] || ""); }
+      if (V.textContent !== verdict) { V.textContent = verdict; V.className = "vbadge " + ({ 차단: "vban", 보류: "vhold", 정상: "vok" }[verdict] || ""); }
     });
   }
 

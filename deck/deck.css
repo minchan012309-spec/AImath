@@ -584,9 +584,9 @@ mark { background: linear-gradient(transparent 62%, rgba(255,210,63,.75) 62%); c
 .slots i.sr, .slots i.sy, .slots i.sb { border: none; transform: scale(1.06); }
 .slots i.sr { background: var(--red); } .slots i.sy { background: #ffd23f; } .slots i.sb { background: var(--blue); }
 .vbadge { height: 132px; display: grid; place-items: center; font: 700 40px var(--title); color: var(--muted); }
-.vbadge.ban { color: #fff; background: var(--red); border-radius: 22px; animation: stamp .4s cubic-bezier(.3,1.6,.5,1); }
-.vbadge.hold { color: var(--ink); background: #ffd23f; border-radius: 22px; animation: stamp .4s cubic-bezier(.3,1.6,.5,1); }
-.vbadge.ok { color: #fff; background: var(--blue); border-radius: 22px; animation: stamp .4s cubic-bezier(.3,1.6,.5,1); }
+.vbadge.vban { color: #fff; background: var(--red); border-radius: 22px; animation: stamp .4s cubic-bezier(.3,1.6,.5,1); }
+.vbadge.vhold { color: var(--ink); background: #ffd23f; border-radius: 22px; animation: stamp .4s cubic-bezier(.3,1.6,.5,1); }
+.vbadge.vok { color: #fff; background: var(--blue); border-radius: 22px; animation: stamp .4s cubic-bezier(.3,1.6,.5,1); }
 @keyframes stamp { from { transform: scale(1.6); opacity: 0; } }
 .pkt { position: absolute; left: 0; top: 50%; margin: -57px 0 0 -9px; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 6px rgba(21,23,26,.12); z-index: 2; pointer-events: none; }
 .pkt.sr { background: var(--red); box-shadow: 0 0 0 6px rgba(255,59,78,.2); } .pkt.sy { background: #ffd23f; } .pkt.sb { background: var(--blue); box-shadow: 0 0 0 6px rgba(30,107,255,.2); }
